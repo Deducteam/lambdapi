@@ -24,6 +24,7 @@ A term t is in strong normal form (snf) if it cannot be reduced further.
 
 (** Logging function for whnf. *)
 let log_whnf = Logger.make 'w' "whnf" "whnf"
+let _ = Ac.logger := log_whnf (* AC reuses whnf logger *)
 let log_whnf = log_whnf.pp
 
 (** Logging function for snf. *)
@@ -43,6 +44,10 @@ let eta_equality : bool Timed.ref = Console.register_flag "eta_equality" false
 
 (** Counter used to preserve physical equality in {!val:whnf}. *)
 let steps : int Stdlib.ref = Stdlib.ref 0
+let _ = Ac.set_steps steps
+let incr_steps k =
+  Stdlib.incr steps;
+  log_whnf "## %s step: %d" k Stdlib.(!steps)
 
 (** {1 Define reduction functions parametrized by {!whnf}} *)
 
@@ -120,7 +125,7 @@ type config = Config.t
 
 (** [eq_modulo whnf a b] tests the convertibility of [a] and [b] using
     [whnf]. *)
-let eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
+let _eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
   fun whnf ->
   let rec eq : config -> (term * term) list -> unit = fun cfg l ->
     match l with
@@ -185,6 +190,8 @@ let eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
   try eq cfg [(a,b)]; true
   with Exit -> if Logger.log_enabled () then log_conv "failed"; false
 
+let eq_modulo norm cfg t = Ac.eq_modulo Timed.(!eta_equality) (norm cfg) t
+
 (** Abstract machine stack. *)
 type stack = term list
 
@@ -192,35 +199,65 @@ type stack = term list
    {!constructor:TRef}. *)
 let to_tref : term -> term = fun t ->
   match t with
-  | Appl _ -> mk_TRef(Timed.ref(Some t))
+  | TRef _ -> t
+  | (Appl _|LLet _) -> mk_TRef(Timed.ref(Some t))
   | Symb s when s.sym_prop <> Const -> mk_TRef(Timed.ref(Some t))
+  | t when Ac.is_ac_whnf t -> mk_TRef(Timed.ref(Some t))
   | t -> t
 
 (** {1 Define the main {!whnf} function that takes a {!config} as argument} *)
 let depth = Stdlib.ref 0
+let deep f x =
+  incr depth;
+  match f x with
+  | v -> decr depth; v
+  | exception e -> decr depth; raise e
+
+let deep_log info f x =
+  incr depth;
+  log_whnf"%aentering %s" D.depth !depth info;
+  match f x with
+  | v ->
+      log_whnf"%aexiting %s" D.depth !depth info;
+      decr depth;
+      v
+  | exception e ->
+      log_whnf"%aaborting %s" D.depth !depth info;
+      decr depth;
+      raise e
 
 (** [whnf cfg t] computes a whnf of the term [t] wrt configuration [c]. *)
-let rec whnf : config -> term -> term = fun cfg t ->
-  let n = Stdlib.(!steps) in
-  let u, stk = whnf_stk cfg t [] in
-  if Stdlib.(!steps) <> n then add_args u stk else unfold t
+let rec whnf : Ac.cfg -> config -> term -> term = fun ac cfg t ->
+  let _n = Stdlib.(!steps) in
+  let u, stk = whnf_stk ac cfg t [] in
+  let u' = add_args u stk in
+  u'
+  (*if Stdlib.(!steps) <> n then u' else
+    (if Term.cmp t u' <> 0 then (* FIXME: if side-effects on t... *)
+       log_whnf (Color.red "%aWhnf rollback on %a -> %a") D.depth !depth term t term u';
+     unfold t)*)
 
 (** [whnf_stk cfg t stk] computes a whnf of [add_args t stk] wrt
     configuration [c]. *)
-and whnf_stk : config -> term -> stack -> term * stack = fun cfg t stk ->
+and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack = fun ac cfg t stk ->
   if Logger.log_enabled () then
-    log_whnf "%awhnf_stk %a %a" D.depth !depth term t (D.list term) stk;
+    log_whnf "%awhnf_stk%a %a %a" D.depth !depth Ac.cfg ac term t (D.list term) stk;
+  let t =
+    if Ac.is_ac_whnf t then
+      (Ac.log_ac "%aAC already in whnf: %a" D.depth !depth term t;incr Ac.ac_cut; t)
+    else Ac.whnf_ac ac (deep (fun ac t -> whnf ac cfg t)) t in
   let t = unfold t in
   match t, stk with
-  | Appl(f,u), stk -> whnf_stk cfg f (to_tref u::stk)
+  | Appl(f,u), stk -> whnf_stk ac cfg f (to_tref u::stk)
   (*| _ ->
   if Logger.log_enabled () then
     log_whnf "%awhnf_stk %a%a %a" D.depth !depth term t (D.list term) stk;
   match t, stk with*)
   | Abst(_,f), u::stk when cfg.Config.beta ->
-    Stdlib.incr steps; whnf_stk cfg (subst f u) stk
+    incr_steps "beta"; whnf_stk ac cfg (subst f u) stk
   | LLet(_,t,u), stk ->
-    Stdlib.incr steps; whnf_stk cfg (subst u t) stk
+    incr_steps "let"; whnf_stk ac cfg (subst u t) stk
+  | Symb f, stk when Ac.is_current_ac_sym ac f -> t, stk
   | (Symb s as h, stk) as r ->
     begin match Timed.(!(s.sym_def)) with
       (* The invariant that defined symbols are subject to no
@@ -228,34 +265,20 @@ and whnf_stk : config -> term -> stack -> term * stack = fun cfg t stk ->
          that's the reason for the when in the next line *)
     | Some t when Tree_type.is_empty (cfg.dtree s) ->
       if Timed.(!(s.sym_opaq)) || not cfg.Config.expand_defs then r
-      else (Stdlib.incr steps; whnf_stk cfg t stk)
+      else (incr_steps "delta"; whnf_stk ac cfg t stk)
     | None when not cfg.Config.rewrite -> r
     | _ ->
-      (* If [s] is modulo C or AC, we put its arguments in whnf and reorder
-         them to have a term in AC-canonical form. *)
-      let stk =
-        if is_modulo s then
-          let n = Stdlib.(!steps) in
-          (* We put the arguments in whnf. *)
-          let stk' = List.map (whnf cfg) stk in
-          if Stdlib.(!steps) = n then (* No argument has been reduced. *)
-            stk
-          else (* At least one argument has been reduced. *)
-            (* We put the term in AC-canonical form. *)
-            snd (get_args (add_args h stk'))
-        else stk
-      in
       let n = Stdlib.(!steps) in
-      match tree_walk cfg s stk with
-      | None -> Stdlib.(steps := n); h, stk
+      (match tree_walk cfg s stk with (* FIXME: steps may go back if tree_walk performed steps *)
+      | None -> Ac.log_ac "%ano rule applies; steps(%d) now: %d" D.depth !depth n Stdlib.(!steps); Stdlib.(steps := n); h, stk
       | Some (t', stk') ->
         if Logger.log_enabled () then
-          log_whnf "%aapply rewrite rule" D.depth !depth;
-        Stdlib.incr steps; whnf_stk cfg t' stk'
+          log_whnf "%aapply rewrite rule for %a" D.depth !depth Raw.sym s;
+        incr_steps "rw"; whnf_stk ac cfg t' stk')
     end
   | (Vari x, stk) as r ->
     begin match VarMap.find_opt x cfg.varmap with
-    | Some v -> Stdlib.incr steps; whnf_stk cfg v stk
+    | Some v -> incr_steps "delta(var)"; whnf_stk ac cfg v stk
     | None -> r
     end
   | r -> r
@@ -341,7 +364,7 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
               let bj = bind_mvar vj vars.(j) in
               let vi = Array.map (fun id -> mk_Vari (var id)) vi in
               let tj = msubst bj vi in
-              if eq_modulo whnf cfg vars.(i) tj then ok else fail
+              if deep_log "NL" (eq_modulo (whnf Ac.ac_dflt) cfg vars.(i)) tj then ok else fail
           | CondFV(i,xs) ->
               let allowed =
                 (* Variables that are allowed in the term. *)
@@ -364,7 +387,7 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
               if no_forbidden b
               then (bound.(i) <- Some b; ok) else
               (* As a last resort we try matching the SNF. *)
-              let b = bind_mvar allowed (snf (whnf cfg) vars.(i)) in
+              let b = bind_mvar allowed (snf (whnf Ac.ac_dflt cfg) vars.(i)) in
               if no_forbidden b
               then (bound.(i) <- Some b; ok)
               else fail
@@ -391,9 +414,7 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
           Option.bind default fn
         else
           let s = Stdlib.(!steps) in
-          incr depth;
-          let (t, args) = whnf_stk cfg examined [] in
-          decr depth;
+          let (t, args) = deep (whnf_stk Ac.ac_dflt cfg examined) [] in
           let args = if store then List.map to_tref args else args in
           (* If some reduction has been performed by [whnf_stk] ([steps <>
              0]), update the value of [examined] which may be stored into
@@ -401,7 +422,10 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
           if Stdlib.(!steps) <> s then
             begin
               match examined with
-              | TRef(v) -> Timed.(v := Some(add_args t args))
+              | TRef(v) ->
+                  incr Ac.shr;
+                  log_whnf (Color.yel"update: %a ==> %a") (D.option term) Timed.(!v) term (add_args t args);
+                  Timed.(v := Some(add_args t args))
               | _       -> ()
             end;
           let cursor =
@@ -483,6 +507,8 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
           | Wild       -> assert false (* Should not appear in terms. *)
   in
   walk tree stk 0 VarMap.empty IntMap.empty
+
+let whnf = whnf Ac.ac_dflt
 
 (** {1 Define exposed functions}
     that take optional arguments rather than a config. *)

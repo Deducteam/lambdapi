@@ -352,6 +352,8 @@ let mk_left_comb : sym -> term -> term list -> term = fun s ->
 let mk_right_comb : sym -> term list -> term -> term = fun s ->
   List.fold_right (mk_bin s)
 
+let mk_Appl : term * term -> term = fun (t, u) -> Appl(t, u)
+
 (** Printing functions for debug. *)
 let var : var pp = fun ppf (i,n) -> out ppf "%s%d" n i
 let sym : sym pp = fun ppf s -> string ppf s.sym_name
@@ -525,10 +527,10 @@ and right_aliens : sym -> term -> term list = fun s ->
 
 (** [mk_Appl t u] puts the application of [t] to [u] in canonical form wrt C
    or AC symbols. *)
-and mk_Appl : term * term -> term = fun (t, u) ->
-  (*if Logger.log_enabled () then
-    log "mk_Appl(%a, %a)" term t term u;*)
-  let r =
+(*and mk_Appl : term * term -> term = fun (t, u) ->
+  (* if Logger.log_enabled () then
+    log "mk_Appl(%a, %a)" term t term u;
+  let r = *)
   match get_args t with
   | Symb s, [t1] ->
       begin
@@ -547,11 +549,11 @@ and mk_Appl : term * term -> term = fun (t, u) ->
             in mk_right_comb s vs v
         | _ -> Appl (t, u)
       end
-  | _ -> Appl (t, u)
-  in
-  (*if Logger.log_enabled () then
-    log "mk_Appl(%a, %a) = %a" term t term u term r;*)
-  r
+  | _ -> Appl (t, u)*)
+  (* in
+  if Logger.log_enabled () then
+    log "mk_Appl(%a, %a) = %a" term t term u term r;
+  r *)
 
 (* unit test *)
 let _ =
