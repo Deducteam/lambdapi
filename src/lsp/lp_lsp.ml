@@ -46,12 +46,32 @@ let json_value_by_path (json : J.t) (path : string list) : J.t option =
    false elsewhere*)
 let hierarchical_document_symbol_support = ref false
 
+(** [path_of_file_uri uri] strips the [file://] scheme and percent-decodes
+    the remainder. Returns [None] when [uri] is not a [file:] URI. *)
+let path_of_file_uri (uri : string) : string option =
+  if String.is_prefix "file://" uri then
+    Some (Uri.pct_decode (String.sub uri 7 (String.length uri - 7)))
+  else None
+
+(* Client capabilities we gate features on, read from the [initialize]
+   request. *)
+
+(* [textDocument.completion.completionItem.snippetSupport]: snippet
+   syntax allowed in completion [insertText]. *)
+let snippet_support = ref false
+
+(* [textDocument.completion.completionItem.documentationFormat]
+   includes "markdown": completion docs may be sent as markdown
+   [MarkupContent] (plain strings render literally otherwise). *)
+let markdown_completion_docs = ref false
+
 (* Request Handling: The client expects a reply *)
 let do_initialize ofmt ~id params =
   (* Read clientCapabilities for features we gate on client support. *)
   let client_caps =
     Option.get `Null (List.assoc_opt "capabilities" params) in
-  let is_capability_supported capability_path =
+
+let is_capability_supported capability_path =
     match json_value_by_path client_caps capability_path with
     | Some (`Bool b) -> b
     | _ -> false
@@ -61,6 +81,54 @@ let do_initialize ofmt ~id params =
     is_capability_supported
       ["textDocument"; "documentSymbol";
        "hierarchicalDocumentSymbolSupport"];
+
+  snippet_support :=
+    is_capability_supported
+      ["textDocument"; "completion"; "completionItem"; "snippetSupport"];
+
+  markdown_completion_docs :=
+    (match json_value_by_path client_caps
+             ["textDocument"; "completion"; "completionItem";
+              "documentationFormat"]
+     with
+     | Some (`List fmts) -> List.mem (`String "markdown") fmts
+     | _ -> false);
+  (* Apply the workspace's [lambdapi.pkg] (if any) so module mappings
+     are live before the first document is opened. [rootUri] is the
+     pre-3.6 field; [workspaceFolders] is the current one — clients
+     typically send BOTH for the same directory, so deduplicate. And a
+     failure (e.g. "module path already mapped") must never abort
+     [initialize] — the client would kill the server and retry in a
+     loop; per-file [Package.apply_config] still runs on every open. *)
+  let apply_folder uri =
+    match path_of_file_uri uri with
+    | Some p ->
+      (try
+         LIO.log_error "initialize" ("applying package config at " ^ p);
+         Parsing.Package.set_root_path p
+       with e ->
+         LIO.log_error "initialize"
+           ("package config skipped: " ^ Printexc.to_string e))
+    | None -> ()
+  in
+  let root_folders =
+    match List.assoc_opt "rootUri" params with
+    | Some (`String uri) -> [uri]
+    | _ -> []
+  in
+  let ws_folders =
+    match List.assoc_opt "workspaceFolders" params with
+    | Some (`List folders) ->
+      List.filter_map
+        (fun f ->
+           match json_value_by_path f ["uri"] with
+           | Some (`String uri) -> Some uri
+           | _ -> None)
+        folders
+    | _ -> []
+  in
+  List.iter apply_folder
+    (List.sort_uniq Stdlib.compare (root_folders @ ws_folders));
   let msg = LSP.mk_reply ~id ~result:(
       `Assoc ["capabilities",
        `Assoc [
