@@ -486,7 +486,6 @@ let is_current_ac_sym aco f =
   | _ -> false
 
 
-
 (** [whnf_ac aco norm t] computes a head-AC [norm] form.
     If [aco] is Some s, then do not try to apply AC on symbol [s]. *)
 let whnf_ac aco norm t =
@@ -511,4 +510,24 @@ let whnf_ac aco norm t =
      | _ -> t
      end
   | _ -> t
+
+let rec ac_walk walk s stk =
+  match walk s stk with
+  | Some _ as res -> res
+  | None ->
+      (match stk with
+       | [t1;t2] ->
+           (match s.sym_prop, get_args t1, get_args t2 with
+            | AC false(*Right*), _, (Symb f, stk2) when f==s ->
+                log_whnf (Color.yel "AC: descending in right subterm %a") term t2;
+                (match ac_walk walk s stk2 with
+                 | Some (t2',stk2') -> Some(mk_Symb s, [t1; add_args t2' stk2'])
+                 | _ -> None)
+            | AC true(*Left*), (Symb f, stk1), _ when f==s ->
+                log_whnf (Color.yel "AC: descending in left subterm");
+                (match ac_walk walk s stk1 with
+                 | Some (t1',stk1') -> Some(mk_Symb s, [add_args t1' stk1'; t2])
+                 | _ -> None)
+            | _ -> None)
+       | _ -> None)
 

@@ -228,20 +228,16 @@ let deep_log info f x =
 
 (** [whnf cfg t] computes a whnf of the term [t] wrt configuration [c]. *)
 let rec whnf : Ac.cfg -> config -> term -> term = fun ac cfg t ->
-  let _n = Stdlib.(!steps) in
+  let n = Stdlib.(!steps) in
   let u, stk = whnf_stk ac cfg t [] in
-  let u' = add_args u stk in
-  u'
-  (*if Stdlib.(!steps) <> n then u' else
-    (if Term.cmp t u' <> 0 then (* FIXME: if side-effects on t... *)
-       log_whnf (Color.red "%aWhnf rollback on %a -> %a") D.depth !depth term t term u';
-     unfold t)*)
+  if Stdlib.(!steps) <> n then add_args u stk else unfold t
 
 (** [whnf_stk cfg t stk] computes a whnf of [add_args t stk] wrt
     configuration [c]. *)
 and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack = fun ac cfg t stk ->
   if Logger.log_enabled () then
     log_whnf "%awhnf_stk%a %a %a" D.depth !depth Ac.cfg ac term t (D.list term) stk;
+  let n = Stdlib.(!steps) in
   let t =
     if Ac.is_ac_whnf t then
       (Ac.log_ac "%aAC already in whnf: %a" D.depth !depth term t;incr Ac.ac_cut; t)
@@ -267,13 +263,13 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack = fun ac cfg t 
       if Timed.(!(s.sym_opaq)) || not cfg.Config.expand_defs then r
       else (incr_steps "delta"; whnf_stk ac cfg t stk)
     | None when not cfg.Config.rewrite -> r
+    | None when Ac.is_current_ac_sym ac s -> r
     | _ ->
-      let n = Stdlib.(!steps) in
-      (match tree_walk cfg s stk with (* FIXME: steps may go back if tree_walk performed steps *)
+      (match Ac.ac_walk (tree_walk cfg) s stk with (* FIXME: steps may go back if tree_walk performed steps *)
       | None -> Ac.log_ac "%ano rule applies; steps(%d) now: %d" D.depth !depth n Stdlib.(!steps); Stdlib.(steps := n); h, stk
       | Some (t', stk') ->
         if Logger.log_enabled () then
-          log_whnf "%aapply rewrite rule for %a" D.depth !depth Raw.sym s;
+          log_whnf "%aapply rewrite rule for %a -> %a" D.depth !depth Raw.sym s term (add_args t' stk');
         incr_steps "rw"; whnf_stk ac cfg t' stk')
     end
   | (Vari x, stk) as r ->
