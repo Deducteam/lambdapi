@@ -280,8 +280,9 @@ val new_var_ind : string -> int -> var
     base name is not unique: two distinct variables may have the same name. *)
 val base_name : var -> string
 
-(** [uniq_name x] returns a string uniquely identifying the variable [x]. *)
-val uniq_name : var -> string
+(** [var_id x] returns a non-negative integer uniquely identifying the
+    variable [x]. *)
+val var_id : var -> int
 
 (** Sets and maps of term variables. *)
 module Var : Map.OrderedType with type t = var
