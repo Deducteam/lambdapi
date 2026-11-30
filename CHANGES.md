@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - New option `--only-check-names` to check the validity of names for Rocq export.
 - New option `--parametrized` to add an extra argument to all non-mapped symbols for STT export and `--class-var` to name the argument
 
+### Fixed
+- Errors in term substitution functions which were leading to some exponential behavior with many have's.
+
 ## 4.0.0 (2026-11-05)
 
 ### Added

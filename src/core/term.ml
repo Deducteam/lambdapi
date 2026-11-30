@@ -424,7 +424,7 @@ and msubst : mbinder -> term array -> term = fun (bi,tm,env) vs ->
         LLet(msubst a, msubst t, (n, u, Array.map msubst e))
     | Meta(m,ts) -> Meta(m, Array.map msubst ts)
     | Patt(j,n,ts) -> Patt(j,n, Array.map msubst ts)
-    | Type | Kind | Vari _ | Wild | Symb _ | Plac _ | TRef _ -> t
+    | (Type | Kind | Vari _ | Wild | Symb _ | Plac _ | TRef _) as t -> t
   in
   let r =
     if Array.for_all ((=) false) bi.mbinder_bound && Array.length env = 0
@@ -674,7 +674,7 @@ let subst : binder -> term -> term = fun (bi,tm,env) v ->
     | LLet(a,t,(n,u,e)) -> LLet(subst a, subst t, (n, u, Array.map subst e))
     | Meta(m,ts) -> Meta(m, Array.map subst ts)
     | Patt(j,n,ts) -> Patt(j,n, Array.map subst ts)
-    | _ -> t
+    | t -> t
   in
   let r =
     if bi.binder_bound = false &&  Array.length env = 0 then tm
@@ -902,14 +902,7 @@ let subst_patt : mbinder option array -> term -> term = fun env ->
     | LLet(a,t,(n,b,e)) ->
         mk_LLet(subst_patt a, subst_patt t,
                 (n, subst_patt b, Array.map subst_patt e))
-    | Wild
-    | Plac _
-    | TRef _
-    | Bvar _
-    | Vari _
-    | Type
-    | Kind
-    | Symb _ -> t
+    | (Wild|Plac _|TRef _|Bvar _|Vari _|Type|Kind|Symb _) as t -> t
   in subst_patt
 
 (** [cleanup t] unfold all metas and TRef's in [t]. *)
@@ -925,10 +918,7 @@ let rec cleanup : term -> term = fun t ->
   | Plac _ -> assert false
   | TRef _ -> assert false
   | Bvar _ -> assert false
-  | Vari _
-  | Type
-  | Kind
-  | Symb _ -> t
+  | (Vari _|Type|Kind|Symb _) as t -> t
 
 (** Type of a symbol and a rule. *)
 type sym_rule = sym * rule
