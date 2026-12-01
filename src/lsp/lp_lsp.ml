@@ -311,7 +311,7 @@ let get_node_at_pos doc line pos =
    translated into byte offsets, regardless of the UTF-8 encoding
    length of individual characters. Being text-based, it also works in
    regions the checker never reached (mid-edit text, code past
-   *a parse error). *)
+   a parse error). *)
 let codepoint_offsets (str : string) : int array =
   let offs = ref [] and i = ref 0 in
   let n = String.length str in
@@ -336,10 +336,9 @@ let token_at_pos (doc : Lp_doc.t) line col : string option =
     if col < 0 then
       let _ = LIO.log_error
         "token_at_pos"
-        ("invalide position: " ^ string_of_int col)  in
+        ("invalid position: " ^ string_of_int col)  in
       None
-    else
-    if is_delim col || col >= ncp then None
+    else if is_delim col || col >= ncp then None
     else
       let s = ref col and e = ref col in
       while !s > 0 && not (is_delim (!s - 1)) do decr s done;
@@ -465,13 +464,13 @@ let do_definition ofmt ~id params =
     in
     let sym_info =
       match get_symbol pt doc.map with
+      | None -> def_fallback ()
       | Some (qid, _) ->
         LIO.log_error "do_definition" (snd qid);
-        (match Pure.find_sym ss qid with
+        match Pure.find_sym ss qid with
          | Some s -> definfo_of_sym s
          | None when fst qid = [] -> def_fallback ()
-         | None -> `Null)
-      | None -> def_fallback ()
+         | None -> `Null
     in
     let msg = LSP.mk_reply ~id ~result:sym_info in
     LIO.send_json ofmt msg
