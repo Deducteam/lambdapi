@@ -7,11 +7,8 @@ DIR="dklib"
 
 # Cleaning command (clean and exit).
 if [[ "$#" -eq 1 && ("$1" = "clean" || "$1" = "fullclean") ]]; then
-  rm -rf ${DIR}
-  rm -rf dklib-2.6
-  if [[ "$1" = "fullclean" ]]; then
-    rm -f dklib.zip
-  fi
+  if [[ -d ${DIR} ]]; then find ${DIR} -name '*.lpo' -delete; fi
+  if [[ "$1" = "fullclean" ]]; then rm -rf ${DIR}.zip ${DIR}; fi
   exit 0
 fi
 
