@@ -679,7 +679,8 @@ let cmd_export =
       | SttRocq | SttLean ->
         Export.Stt.current_mp :=
           (* remove the root_path from the module path *)
-          List.tl (Common.Library.path_of_file Parsing.LpLexer.escape file)
+          Common.Library.drop_root_path
+            (Common.Library.path_of_file Parsing.LpLexer.escape file)
       | _ -> ()
     end;
     let parse = Parsing.Parser.parse_file in
@@ -932,10 +933,12 @@ definition.|}
     Timed.(Common.Console.verbose := 0);
     let sign = compile file in
     let open Core.Term in
-    let print _ s =
+    (* do not print the root_path *)
+    let p = Common.Library.drop_root_path sign.sign_path in
+    let print n s =
       if Timed.(s.sym_expo <> Privat && not !(s.sym_opaq)
                 && !(s.sym_rules) = [] && !(s.sym_def) = None) then
-        Format.printf "%a\n" Core.Term.qsym s
+        Format.printf "%a.%s\n" Common.Path.pp p n
     in
     Lplib.Extra.StrMap.iter print Timed.(!(sign.Core.Sign.sign_symbols))
 
