@@ -933,8 +933,9 @@ definition.|}
     let sign = compile file in
     let open Core.Term in
     let print _ s =
-      if Timed.(!(s.sym_rules) = [] && !(s.sym_def) = None) then
-        print_endline s.sym_name
+      if Timed.(s.sym_expo <> Privat && not !(s.sym_opaq)
+                && !(s.sym_rules) = [] && !(s.sym_def) = None) then
+        Format.printf "%a" Core.Term.qsym s
     in
     Lplib.Extra.StrMap.iter print Timed.(!(sign.Core.Sign.sign_symbols))
 
