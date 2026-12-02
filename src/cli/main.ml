@@ -913,16 +913,13 @@ let cmd_parse =
 
 let cmd_undefined =
   let summary =
-    "Print on stdout the symbols of the given file having no rule and no \
-     definition." in
+    "Print the symbols having no rule or no definition." in
   let c = add_command
             { name = "undefined"
             ; args = "[OPTION …] FILE"
             ; summary
             ; desc =
-{|Compile FILE (.lp or .dk) and print on stdout, one per line, the names
-of the symbols of its signature having no rewriting rule and no
-definition.|}
+{|Print on stdout the symbols of FILE having no rule or no definition.|}
             ; options = compile_options } in
   fun args ->
   match parse_options c.options args with
