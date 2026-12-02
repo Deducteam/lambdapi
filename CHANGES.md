@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Go-to-definition of require/open modules. Jump to the start of that module's file.
 - Go-to-definition of in-scope symbols in code past a parse error.
 
+### Fixed
+- Errors in term substitution functions which were leading to some exponential behavior with many have's.
+
 ## 4.0.0 (2026-11-05)
 
 ### Added
