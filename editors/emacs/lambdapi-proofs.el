@@ -77,7 +77,7 @@ no errors."
       (mapcar (lambda (hyp)
                 (let ((name (plist-get hyp :hname))
                       (type (plist-get hyp :htype)))
-                  (format "%s: %s\n" name type)))
+                  (format "%s %s\n" name type)))
               hs)))
 
 (defun lp-format-string-goal (goal)
@@ -86,7 +86,7 @@ no errors."
     (if (string= tog "Typ")
         (let* ((id (plist-get goal :gid))
                (type (plist-get goal :type))
-               (goal-text (format "%s: %s" id type)))
+               (goal-text (format "%s %s" id type)))
           (format "%s\n\n"
                   goal-text))
       (let* ((constr (plist-get goal :constr))

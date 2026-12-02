@@ -23,7 +23,7 @@ printing flags
 let sig_state : sig_state ref = ref Sig_state.dummy
 
 (** Flag for printing the domains of λ-abstractions. *)
-let print_domains : bool ref = Console.register_flag "print_domains" false
+let print_domains : bool ref = Console.register_flag "print_domains" true
 
 (** Flag for printing implicit arguments. *)
 let print_implicits : bool ref = Console.register_flag "print_implicits" false
