@@ -1141,7 +1141,7 @@ end;
 opaque symbol >_≥ x y : π (x > y ⇒ x ≥ y) ≔
 begin
   assume x y;
-  refine ind_Comp (λ c, ¬ ( (isfalse (isGt c))) ⇒ ¬ istrue (isLt c)) _ _ _ (x ≐ y)
+  refine ind_Comp (λ c, ¬ isfalse (isGt c) ⇒ ¬ istrue (isLt c)) _ _ _ (x ≐ y)
   { assume H; refine (λ x, x) }
   { assume H H2; refine H ⊤ᵢ }
   { assume H; refine (λ x, x) }
@@ -1151,8 +1151,8 @@ opaque symbol ¬_≥_< x y : π (¬ (x ≥ y) ⇒ x < y) ≔
 begin
   assume x y;
   simplify;
-  have e : π (¬ ¬ (istrue (isLt (x ≐ y))) ⇒ istrue (isLt (x ≐ y)))
-  { refine ind_Comp (λ c, ¬ ¬ (istrue (isLt c)) ⇒ istrue (isLt c)) _ _ _ (x ≐ y)
+  have e : π (¬ ¬ istrue (isLt (x ≐ y)) ⇒ istrue (isLt (x ≐ y)))
+  { refine ind_Comp (λ c, ¬ ¬ istrue (isLt c) ⇒ istrue (isLt c)) _ _ _ (x ≐ y)
     { assume H; refine H (λ x, x) }
     { assume H; apply ⊤ᵢ }
     { assume H; refine H (λ x, x) } };
