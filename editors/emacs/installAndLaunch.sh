@@ -1,95 +1,130 @@
 #!/bin/bash
+#
+# Usage: ./install.sh [EGLOT_V] [MATH_SYMB_V] [HIGHLIGHT_V]
+#
+set -euo pipefail
 
-set -e
-
-EGLOT_V="$1" # "0" to use the latest version
-MATH_SYMB_V="$2" # "0" to use the latest version
-HIGHLIGHT_V="$3" # "0" to use the latest version
-
-# extracts from lambdapi-mode.el the smallest supported version of $pkg
-#min_version_of_pkg() {
-#    local pkg=$1
-#    sed -n -E "/;; Package-Requires:/ s/.*\(\b${pkg}\b +\"([^\"]+)\"\).*/\1/p" lambdapi-mode.el
-#}
+EGLOT_V="${1:-0}"
+MATH_SYMB_V="${2:-0}"
+HIGHLIGHT_V="${3:-0}"
 
 EMACS=/snap/bin/emacs
-if [[ ! -f $EMACS ]]; then
+if [[ ! -x "$EMACS" ]]; then
     echo "Install Emacs ..."
     sudo snap install emacs --classic
 fi
 
-ROOT=${ROOT=$HOME}
+ROOT="${ROOT:-$HOME}"
+ELPA="$ROOT/.emacs.d/elpa"
 
-echo "Create $ROOT/.emacs.d/init.el ..."
-mkdir -p $ROOT/.emacs.d/elpa
-cat <<EOF > $ROOT/.emacs.d/init.el
-(require 'package)
-(add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
-(setq package-check-signature nil)
-(add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/eglot/"))
-(require 'eglot)
-(add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/math-symbol-lists/"))
-(require 'math-symbol-lists)
-(add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/highlight/"))
-(require 'highlight)
-EOF
+die() { echo "error: $*" >&2; exit 1; }
+
+emacs_batch() { HOME="$ROOT" "$EMACS" --batch "$@"; }
+
+# ---- git helpers ----
 
 clone() {
     local url=$1
-    local name=`basename $url .git`
-    local dir=$ROOT/.emacs.d/elpa/$name
-    if [[ -d "$dir" ]]; then
-        echo "$name already cloned. Skipping."
+    local name; name=$(basename "$url" .git)
+    local dir="$ELPA/$name"
+    if [[ -d "$dir/.git" ]]; then
+        echo "$name already cloned."
     else
-        git clone --depth 1 $url $dir
+        git clone --quiet "$url" "$dir"
         echo "$name cloned to $dir."
+    fi
+    if [[ "$(git -C "$dir" rev-parse --is-shallow-repository)" == true ]]; then
+        git -C "$dir" fetch --quiet --unshallow --tags origin
+    else
+        git -C "$dir" fetch --quiet --tags origin
     fi
 }
 
 commit_of() {
     local name=$1
     local version=$2
-    local dir=$ROOT/.emacs.d/elpa/$name
-    if [[ "$version" =~ ^.{8}\..{4}$ ]]; then
-        git -C $dir rev-list -1 --after="$(printf "%s-%s-%s %s:%s\n" ${1:0:4} ${1:4:2} ${1:6:2} ${1:9:2} ${1:11:2})"
+    local dir="$ELPA/$name"
+    if [[ "$version" == 0 ]]; then
+        git -C "$dir" rev-parse --verify --quiet "origin/HEAD^{commit}"
+    elif [[ "$version" =~ ^[0-9]{8}\.[0-9]{4}$ ]]; then
+        local limit
+        limit=$(printf '%s-%s-%s %s:%s:59 +0000' \
+            "${version:0:4}" "${version:4:2}" "${version:6:2}" \
+            "${version:9:2}" "${version:11:2}")
+        git -C "$dir" rev-list -1 --before="$limit" origin/HEAD
     else
-        $version
+        git -C "$dir" rev-parse --verify --quiet "$version^{commit}"
     fi
 }
 
 branch() {
     local name=$1
     local version=$2
-    local dir=$ROOT/.emacs.d/elpa/$name
-    if [[ "$version" -ne 0 ]]; then
-        git -C $dir checkout $(commit_of $version)
-    else
-        git -C $dir checkout master
-        version=$(git -C $dir log -1 --format=%cd --date=format:'%Y%m%d.%H%M')
+    local dir="$ELPA/$name"
+    local commit
+    commit=$(commit_of "$name" "$version") || true
+    [[ -n "$commit" ]] || die "$name: no commit found for version '$version'"
+
+    git -C "$dir" checkout --quiet --force --detach "$commit"
+
+    local pkg_version
+    pkg_version=$(TZ=UTC git -C "$dir" log -1 --format=%cd \
+        --date=format-local:%Y%m%d.%H%M)
+
+    if [[ "$version" =~ ^[0-9]{8}\.[0-9]{4}$ && "$version" != "$pkg_version" ]]; then
+        echo "note: $name: pas de commit exactement à $version," \
+             "utilisation de $pkg_version" >&2
     fi
-    echo "(define-package \"$name\" \"$version\")" > $ROOT/.emacs.d/elpa/$name/$name-pkg.el
+
+    printf '(define-package "%s" "%s")\n' "$name" "$pkg_version" \
+        > "$dir/$name-pkg.el"
+    echo "$name -> ${commit:0:12} ($pkg_version)"
 }
 
 checkout() {
     local url=$1
     local version=$2
-    local name=`basename $url .git`
-    clone $url
-    branch $name $version
+    local name; name=$(basename "$url" .git)
+    clone "$url"
+    branch "$name" "$version"
+    touch "$ELPA/$name/$name-autoloads.el"
 }
 
-checkout https://github.com/joaotavora/eglot.git $EGLOT_V
-touch $ROOT/.emacs.d/elpa/eglot/eglot-autoloads
+# ---- installation ----
 
-checkout https://github.com/vspinu/math-symbol-lists.git $MATH_SYMB_V
-touch $ROOT/.emacs.d/elpa/math-symbol-lists/math-symbol-lists-autoloads.el
+echo "Create $ELPA ..."
+mkdir -p "$ELPA"
 
-checkout https://github.com/emacsmirror/highlight.git $HIGHLIGHT_V
-touch $ROOT/.emacs.d/elpa/highlight/highlight-autoloads.el
+echo "Installing refactor, a dependency of Eglot, from ELPA..."
+emacs_batch --eval "(progn
+  (package-initialize)
+  (unless (package-installed-p 'refactor)
+    (package-refresh-contents)
+    (package-install 'refactor)))"
+
+checkout https://github.com/joaotavora/eglot.git "$EGLOT_V"
+checkout https://github.com/vspinu/math-symbol-lists.git "$MATH_SYMB_V"
+checkout https://github.com/emacsmirror/highlight.git "$HIGHLIGHT_V"
 
 echo "Install lambdapi-mode ..."
-VERSION=$(sed -n 's/;; Version: //p' lambdapi-mode.el)
-$EMACS --batch -l $ROOT/.emacs.d/init.el \
-  --eval "(package-install-file \"lambdapi-mode-$VERSION.tar\")"
+VERSION=$(sed -n '/^;; Version:/{s/^;; Version: *//p;q}' lambdapi-mode.el)
+TAR="lambdapi-mode-$VERSION.tar"
+[[ -f "$TAR" ]] || die "$TAR not found"
+# For some reason we need to add highlight and math-symbol-lists to load-path
+# but not Eglot and Refactor
+emacs_batch \
+    --eval "(require 'package)" \
+    --eval "(package-initialize)" \
+    --eval "(add-to-list 'load-path \"$ELPA/highlight\")" \
+    --eval "(add-to-list 'load-path \"$ELPA/math-symbol-lists\")" \
+    --eval "(progn (package-activate-all) (package-install-file \"$TAR\"))"
+
+echo "Versions installed:"
+emacs_batch --eval "(progn
+  (package-initialize)
+  (dolist (p '(eglot math-symbol-lists highlight))
+    (let ((d (cadr (assq p package-alist))))
+      (message \"  %s %s\" p
+               (and d (package-version-join (package-desc-version d)))))))"
 
 echo "🎉 Installation successful."
