@@ -907,6 +907,38 @@ let cmd_parse =
     List.iter handle files
 
 (*-------------------------------------------------------------------------*)
+(** undefined command *)
+(*-------------------------------------------------------------------------*)
+
+let cmd_undefined =
+  let summary =
+    "Print on stdout the symbols of the given file having no rule and no \
+     definition." in
+  let c = add_command
+            { name = "undefined"
+            ; args = "[OPTION …] FILE"
+            ; summary
+            ; desc =
+{|Compile FILE (.lp or .dk) and print on stdout, one per line, the names
+of the symbols of its signature having no rewriting rule and no
+definition.|}
+            ; options = compile_options } in
+  fun args ->
+  match parse_options c.options args with
+  | [] -> Common.Error.fatal_no_pos "No file provided."
+  | _::_::_ -> Common.Error.fatal_no_pos "Too many arguments."
+  | [file] ->
+    Parsing.Package.set_root_path (Filename.dirname file);
+    Timed.(Common.Console.verbose := 0);
+    let sign = compile file in
+    let open Core.Term in
+    let print _ s =
+      if Timed.(!(s.sym_rules) = [] && !(s.sym_def) = None) then
+        print_endline s.sym_name
+    in
+    Lplib.Extra.StrMap.iter print Timed.(!(sign.Core.Sign.sign_symbols))
+
+(*-------------------------------------------------------------------------*)
 (** search command *)
 (*-------------------------------------------------------------------------*)
 
@@ -1081,6 +1113,7 @@ let main = function
   | "lsp"::args -> cmd_lsp args
   | "parse"::args -> cmd_parse args
   | "search"::args -> cmd_search args
+  | "undefined"::args -> cmd_undefined args
   | "uninstall"::args -> cmd_uninstall args
   | "websearch"::args -> cmd_websearch args
   | s::_ -> Common.Error.fatal_no_pos "Unknown command: %s." s
