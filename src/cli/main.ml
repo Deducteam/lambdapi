@@ -919,7 +919,7 @@ let cmd_undefined =
             ; args = "[OPTION …] FILE"
             ; summary
             ; desc =
-{|Print on stdout the symbols of FILE having no rule or no definition.|}
+"Print on stdout the symbols of FILE having no rule or no definition."
             ; options = compile_options } in
   fun args ->
   match parse_options c.options args with
