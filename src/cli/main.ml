@@ -935,7 +935,7 @@ definition.|}
     let print _ s =
       if Timed.(s.sym_expo <> Privat && not !(s.sym_opaq)
                 && !(s.sym_rules) = [] && !(s.sym_def) = None) then
-        Format.printf "%a" Core.Term.qsym s
+        Format.printf "%a\n" Core.Term.qsym s
     in
     Lplib.Extra.StrMap.iter print Timed.(!(sign.Core.Sign.sign_symbols))
 
