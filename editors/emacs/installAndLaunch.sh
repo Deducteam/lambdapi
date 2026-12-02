@@ -26,6 +26,8 @@ cat <<EOF > $ROOT/.emacs.d/init.el
 (require 'package)
 (add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
 (setq package-check-signature nil)
+(add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/refactor-0.1.1/"))
+(require 'refactor)
 (add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/eglot/"))
 (require 'eglot)
 (add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/math-symbol-lists/"))
@@ -78,6 +80,10 @@ checkout() {
     branch $name $version
 }
 
+$EMACS --batch \
+--eval "(package-install 'refactor)"
+
+
 checkout https://github.com/joaotavora/eglot.git $EGLOT_V
 touch $ROOT/.emacs.d/elpa/eglot/eglot-autoloads
 
@@ -90,6 +96,8 @@ touch $ROOT/.emacs.d/elpa/highlight/highlight-autoloads.el
 echo "Install lambdapi-mode ..."
 VERSION=$(sed -n 's/;; Version: //p' lambdapi-mode.el)
 $EMACS --batch -l $ROOT/.emacs.d/init.el \
-  --eval "(package-install-file \"lambdapi-mode-$VERSION.tar\")"
+    --eval "(require 'package)" \
+    --eval "(package-initialize)"  \
+    --eval "(package-install-file \"lambdapi-mode-$VERSION.tar\")"
 
 echo "🎉 Installation successful."
