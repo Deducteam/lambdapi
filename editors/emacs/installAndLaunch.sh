@@ -6,12 +6,6 @@ EGLOT_V="$1" # "0" to use the latest version
 MATH_SYMB_V="$2" # "0" to use the latest version
 HIGHLIGHT_V="$3" # "0" to use the latest version
 
-# extracts from lambdapi-mode.el the smallest supported version of $pkg
-#min_version_of_pkg() {
-#    local pkg=$1
-#    sed -n -E "/;; Package-Requires:/ s/.*\(\b${pkg}\b +\"([^\"]+)\"\).*/\1/p" lambdapi-mode.el
-#}
-
 EMACS=/snap/bin/emacs
 if [[ ! -f $EMACS ]]; then
     echo "Install Emacs ..."
@@ -20,21 +14,8 @@ fi
 
 ROOT=${ROOT=$HOME}
 
-echo "Create $ROOT/.emacs.d/init.el ..."
+echo "Create $ROOT/.emacs.d/elpa ..."
 mkdir -p $ROOT/.emacs.d/elpa
-cat <<EOF > $ROOT/.emacs.d/init.el
-(require 'package)
-(add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
-(setq package-check-signature nil)
-(add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/refactor-0.1.1/"))
-(require 'refactor)
-(add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/eglot/"))
-(require 'eglot)
-(add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/math-symbol-lists/"))
-(require 'math-symbol-lists)
-(add-to-list 'load-path (expand-file-name "$ROOT/.emacs.d/elpa/highlight/"))
-(require 'highlight)
-EOF
 
 clone() {
     local url=$1
@@ -80,9 +61,8 @@ checkout() {
     branch $name $version
 }
 
-$EMACS --batch \
---eval "(package-install 'refactor)"
-
+echo "Installing refactor, a dependency of Eglot, from ELPA..."
+emacs --batch --eval "(progn (package-install 'refactor))"
 
 checkout https://github.com/joaotavora/eglot.git $EGLOT_V
 touch $ROOT/.emacs.d/elpa/eglot/eglot-autoloads
@@ -95,9 +75,12 @@ touch $ROOT/.emacs.d/elpa/highlight/highlight-autoloads.el
 
 echo "Install lambdapi-mode ..."
 VERSION=$(sed -n 's/;; Version: //p' lambdapi-mode.el)
-$EMACS --batch -l $ROOT/.emacs.d/init.el \
+# For some reason we need to add highilight and math-symbol-lists to load-path but not Eglot and Refactor
+$EMACS --batch \
     --eval "(require 'package)" \
-    --eval "(package-initialize)"  \
-    --eval "(package-install-file \"lambdapi-mode-$VERSION.tar\")"
+    --eval "(package-initialize)" \
+    --eval "(add-to-list 'load-path \"$HOME/.emacs.d/elpa/highlight\")" \
+    --eval "(add-to-list 'load-path \"$HOME/.emacs.d/elpa/math-symbol-lists\")" \
+    --eval "(progn (package-activate-all) (package-install-file \"lambdapi-mode-$VERSION.tar\"))"
 
 echo "🎉 Installation successful."
