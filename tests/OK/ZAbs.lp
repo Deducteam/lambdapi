@@ -51,4 +51,10 @@ with ⇑ (_ * Z0) ↪ cst Z0
 with ⇑ (Z0 * _) ↪ cst Z0
 with ⇑ $x ↪ var _1 $x;
 
-symbol ⇓⇑ (x: ℤ): π (x = ⇓ (⇑ x));
+opaque symbol ⇓⇑ (x: ℤ): π (x = ⇓ (⇑ x)) ≔
+begin
+  induction
+  { reflexivity }
+  { assume p; reflexivity }
+  { assume p; reflexivity }
+end;

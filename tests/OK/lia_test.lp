@@ -6,6 +6,7 @@ begin
   assume x y h1 h2;
   lia_find;
   change (π (_ ⇒ ⊥));
+  print;
   rewrite .[l in l ≤ _] tests.OK.ZAbs.⇓⇑;
   refine (λ x:π ⊥,x);
 end;
