@@ -1082,6 +1082,21 @@ begin
   refine <_compat_add Z0 (z - x) x;
 end;
 
+// derived compatibility 
+
+opaque symbol ≤_compat_add2 (x1 y1 x2 y2: ℤ): 
+  π (x1 ≤ y1) → π (x2 ≤ y2) → π (x1 + x2 ≤ y1 + y2) ≔
+begin
+  assume x1 y1 x2 y2 h1 h2;
+  have H1 : π (x1 + x2 ≤ x2 + y1) {
+    rewrite (+_com x2 y1);
+    refine ≤_compat_add x1 y1 x2 h1;
+  };
+  refine ≤_trans (x1 + x2) (x2 + y1) (y1 + y2) H1 _;
+  rewrite (+_com y1 y2);
+  refine ≤_compat_add x2 y2 y1 h2;
+end;
+
 // Relating the directional comparison operators
 
 opaque symbol ≥_≤ x y : π (x ≥ y ⇔ y ≤ x) ≔
@@ -1221,6 +1236,30 @@ begin
   refine <_add_Zpos s H
 end;
 
+symbol ¬_≥_succ_≤ t s : π (¬ (t ≥ s + Zpos H) ⇒ t ≤ s);
+
+opaque symbol succ_<_≤ s t: π (s < t ⇒ s + 1 ≤ t) ≔
+begin
+  assume s t h;
+  refine ¬_≥_succ_≤ (s + 1) t _;
+  assume h1;
+  have h2: π ((t + _1) ≤ (s + _1)) {
+    refine ∧ₑ₁ (≥_≤ (s + 1) (t + 1)) h1;
+  };
+  have h3: π ((t + 1) + (— 1) ≤ (s + 1) + (— 1)) {
+    refine ≤_compat_add (t + 1) (s + 1) (— 1) h2;
+  };
+  have h4: π (t ≤ s) {
+    rewrite left (simpl_right t 1);
+    rewrite left (simpl_right s 1);
+    refine h3;
+  };
+  have h5: π (t < t) {
+    refine <_trans_2 t s t h4 h;
+  };
+  refine <_irrefl t h5;
+end;
+
 // Comparison of a difference with 0
 
 opaque symbol ≥_sub t s : π (t ≥ s ⇒ t - s ≥ 0) ≔
@@ -1264,6 +1303,35 @@ begin
   refine H3
 end;
 
+opaque symbol sub_≥_≤ s t : π (s - t ≥ 0 ⇒ t - s ≤ 0) ≔
+begin
+  assume s t h;
+  have h1: π (s ≥ t) { refine sub_≥ s t h};
+  have h2: π (t ≤ s) { refine ∧ₑ₁ (≥_≤ s t) h1 };
+  rewrite left (-_same s);
+  refine ≤_compat_add t s (— s) h2;
+end;
+
+opaque symbol sub_≤_≥ s t : π (s - t ≤ 0 ⇒ t - s ≥ 0) ≔
+begin
+  assume s t h;
+  have h1: π (s ≤ t) {
+    rewrite left (simpl_inv_right s t);
+    refine ≤_compat_add (s - t) 0 t h;
+  };
+  rewrite left (-_same s);
+  refine ∧ₑ₂ (≥_≤ (t + (— s)) (s + (— s))) _;
+  refine ≤_compat_add s t (— s) h1;
+end;
+
+opaque symbol ≤_sub_≤ (x y: ℤ): π (x ≤ y) → π (x - y ≤ 0) ≔
+begin
+  assume x y h;
+  refine sub_≥_≤ y x _;
+  refine ≥_sub y x _;
+  refine ∧ₑ₂ (≥_≤ y x) h;
+end;
+
 // Compatibility of comparison with the multiplication
 
 opaque symbol <_compat_mul x y r : π (x < y ⇔ x * Zpos r < y * Zpos r) ≔
@@ -1282,6 +1350,23 @@ end;
 opaque symbol ≤_compat_mul x y r : π (x ≤ y ⇔ x * Zpos r ≤ y * Zpos r) ≔
 begin
   assume x y r; simplify; rewrite ≐_compat_mul x y r; refine ⇔_refl
+end;
+
+opaque symbol ≤_compat_mul_pos x y k : π (0 ≤ k ⇒ x ≤ y ⇒ x * k ≤ y * k) ≔
+begin
+  assume x y;
+  induction
+    { assume h1 h2; refine ⊤ᵢ }
+    { assume p h1 h2; refine ∧ₑ₁ (≤_compat_mul x y p) h2; }
+    { assume h1 h2; refine ⊥ₑ h2};
+end;
+
+opaque symbol ≤_compat_mul_pos_swap x y k : π (0 ≤ k ⇒ x ≤ y ⇒ k * x ≤ k * y) ≔
+begin
+  assume x y k h1 h2;
+  rewrite *_com k x;
+  rewrite *_com k y;
+  refine ≤_compat_mul_pos x y k h1 h2;
 end;
 
 opaque symbol >_compat_mul x y r : π (x > y ⇔ x * Zpos r > y * Zpos r) ≔
