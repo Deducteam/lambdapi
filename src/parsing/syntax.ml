@@ -187,7 +187,7 @@ module P  = struct
   let wrap t = Pos.none (P_Wrap t)
 end
 
-(** Rewrite selection forms based on Coq/SSReflect, with Lambdapi binder
+(** Rewrite selection forms based on Rocq/SSReflect, with Lambdapi binder
     terms allowed inside each term component. See "A Small Scale
     Reflection Extension for the Coq system", by Georges Gonthier,
     Assia Mahboubi and Enrico Tassi, INRIA Research Report 6455, 2016,
@@ -837,3 +837,15 @@ let fold_idents : ('a -> p_qident -> 'a) -> 'a -> p_command list -> 'a =
   in
 
   List.fold_left fold_command
+
+(** [fold_paths f a ast] applies [f] to every module path occurring in
+    [require], [require … as …], or [open] commands. Used by the LSP to
+    offer go-to-definition on module names. *)
+let fold_paths : ('a -> p_path -> 'a) -> 'a -> p_command list -> 'a =
+  fun f ->
+  List.fold_left (fun a {elt; _} ->
+    match elt with
+    | P_require (_, paths)
+    | P_open (_, _, paths) -> List.fold_left f a paths
+    | P_require_as (path, _) -> f a path
+    | _ -> a)

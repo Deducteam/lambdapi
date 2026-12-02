@@ -22,6 +22,7 @@ module Command = struct
   (* TODO: Fixme not to use generic equality *)
   let equal_with_pos = (=)
   let get_pos c = Pos.(c.pos)
+  let get_ast_command (c : t) : Syntax.p_command_aux = c.Pos.elt
   let keyword_pos = Syntax.command_keyword_pos
   let print = Util.located Pretty.command
 end
@@ -42,6 +43,16 @@ let rangemap : Command.t list -> Term.qident RangeMap.t =
     | None -> map
   in
   Syntax.fold_idents f RangeMap.empty
+
+(** Document module-path range map: positions of paths appearing in
+    [require]/[open] commands, mapped to the path they denote. *)
+let path_rangemap : Command.t list -> Common.Path.t RangeMap.t =
+  let f map ({elt; pos} : Syntax.p_path) =
+    match pos with
+    | Some pos -> RangeMap.add (interval_of_pos pos) elt map
+    | None -> map
+  in
+  Syntax.fold_paths f RangeMap.empty
 
 (** Representation of a single tactic (abstract). *)
 module Tactic = struct

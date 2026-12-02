@@ -9,12 +9,8 @@ DIR="iprover"
 
 # Cleaning command (clean and exit).
 if [[ "$#" -eq 1 && ("$1" = "clean" || "$1" = "fullclean") ]]; then
-  rm -rf ${DIR}
-  rm -rf iProverModulo_dk
-  rm -f iProverModulo_dk.tar.gz
-  if [[ "$1" = "fullclean" ]]; then
-    rm -f iprover.tar.gz
-  fi
+  if [[ -d ${DIR} ]]; then find ${DIR} -name '*.lpo' -delete; fi
+  if [[ "$1" = "fullclean" ]]; then rm -rf ${DIR}.tar.gz ${DIR}; fi
   exit 0
 fi
 

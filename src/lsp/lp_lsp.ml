@@ -31,8 +31,36 @@ let odict_field name dict =
 module LIO = Lsp_io
 module LSP = Lsp_base
 
+(* Walks a nested path of keys in a json; returns the corresponding value
+   or [None] if any segment is missing / has the wrong shape. *)
+let json_value_by_path (json : J.t) (path : string list) : J.t option =
+  List.fold_left
+    (fun json key ->
+       match json with
+       | Some (`Assoc fields) -> List.assoc_opt key fields
+       | _ -> None)
+    (Some json) path
+
+(* set to true if the client understands hierarchical [DocumentSymbol[]]
+   responses [textDocument.documentSymbol.hierarchicalDocumentSymbolSupport].
+   false elsewhere*)
+let hierarchical_document_symbol_support = ref false
+
 (* Request Handling: The client expects a reply *)
-let do_initialize ofmt ~id _params =
+let do_initialize ofmt ~id params =
+  (* Read clientCapabilities for features we gate on client support. *)
+  let client_caps =
+    Option.get `Null (List.assoc_opt "capabilities" params) in
+  let is_capability_supported capability_path =
+    match json_value_by_path client_caps capability_path with
+    | Some (`Bool b) -> b
+    | _ -> false
+  in
+
+  hierarchical_document_symbol_support :=
+    is_capability_supported
+      ["textDocument"; "documentSymbol";
+       "hierarchicalDocumentSymbolSupport"];
   let msg = LSP.mk_reply ~id ~result:(
       `Assoc ["capabilities",
        `Assoc [
@@ -130,18 +158,64 @@ let mk_definfo file pos =
     ; "range", LSP.mk_range pos
         ]
 
-let kind_of_type tm =
-  let open Term in
-  let open Timed in
-  let is_undef =
-    Option.is_None !(tm.sym_def) && List.length !(tm.sym_rules) = 0 in
-  match !(tm.sym_type) with
-  | Vari _ ->
-    13                         (* Variable *)
-  | Type | Kind | Symb _ | _ when is_undef ->
-    14                         (* Constant *)
-  | _ ->
-    12                         (* Function *)
+(* No LSP SymbolKind matches lambdapi's notions axiom, constructor,
+   definable symbol, theorem, … so we do not classify these. Symbols
+   are reported as Functions and inductives are reported as Enums with
+   constructors as EnumMembers *)
+let function_symbolkind   = 12                           (* Function *)
+let enum_symbolkind       = 10                               (* Enum *)
+let enumMember_symbolkind = 22                         (* EnumMember *)
+
+let mk_document_symbol ?(children=[]) ~name ~kind ~range ~selection_range ()
+  : J.t =
+  `Assoc [
+    "name", `String name;
+    "kind", `Int kind;
+    "range", range;
+    "selectionRange", selection_range;
+    "children", `List children;
+  ]
+
+(** Build hierarchical [DocumentSymbol[]] from the parsed AST. Only
+    declarations that introduce user-visible symbols are emitted:
+    [symbol] (Function) and [inductive] (Enum with constructors as
+    EnumMember children). Require/open, rules, builtins, queries,
+    notations, etc. are skipped. *)
+let document_symbols_of_nodes (nodes : Lp_doc.doc_node list) : J.t list =
+  let open Parsing.Syntax in
+  let range_or_fallback (p : Pos.popt) (fallback : J.t) =
+    match p with Some p -> LSP.mk_range p | None -> fallback
+  in
+  (* [nodes] is stored in reverse (head = most recent); restore
+     top-to-bottom order for the outline. *)
+  List.concat_map (fun ({ cmd; _ } : Lp_doc.doc_node) ->
+    match Pure.Command.get_pos cmd with
+    | None -> []
+    | Some cmd_pos ->
+      let cmd_range = LSP.mk_range cmd_pos in
+      match Pure.Command.get_ast_command cmd with
+      | P_symbol s ->
+        let selection_range = range_or_fallback s.p_sym_nam.pos cmd_range in
+        [ mk_document_symbol
+            ~name:s.p_sym_nam.elt ~kind:function_symbolkind
+            ~range:cmd_range ~selection_range () ]
+      | P_inductive (_, _, _, inds) ->
+        List.map (fun (ind : p_inductive) ->
+          let (iname, _, cons) = ind.Pos.elt in
+          let ind_range = range_or_fallback ind.Pos.pos cmd_range in
+          let selection_range = range_or_fallback iname.pos ind_range in
+          let children = List.map (fun (cname, _ctyp) ->
+            let child_range = range_or_fallback cname.Pos.pos ind_range in
+            mk_document_symbol
+              ~name:cname.Pos.elt ~kind:enumMember_symbolkind (* EnumMember *)
+              ~range:child_range ~selection_range:child_range ()
+          ) cons in
+          mk_document_symbol
+            ~name:iname.elt ~kind:enum_symbolkind                (* Enum *)
+            ~range:ind_range ~selection_range ~children ()
+        ) inds
+      | _ -> []
+  ) (List.rev nodes)
 
 let do_symbols ofmt ~id params =
   let file, _, doc = grab_doc params in
@@ -150,21 +224,25 @@ let do_symbols ofmt ~id params =
     let msg = LSP.mk_reply ~id ~result:`Null in
     LIO.send_json ofmt msg
   | Some ss ->
-    Pure.restore_time ss;
-    let sym = Pure.get_symbols ss in
-    let sym =
-      Extra.StrMap.fold
-        (fun _ s l ->
-          let open Term in
-          (* LIO.log_error "sym"
-          ( s.sym_name ^ " | "
-          ^ Format.asprintf "%a" term !(s.sym_type)); *)
-          Option.map_default
-            (fun p -> mk_syminfo file
-                (s.sym_name, s.sym_path, kind_of_type s, p) :: l) l s.sym_pos)
-        sym [] in
-    let msg = LSP.mk_reply ~id ~result:(`List sym) in
-    LIO.send_json ofmt msg
+    let result =
+      if !hierarchical_document_symbol_support then
+        `List (document_symbols_of_nodes doc.Lp_doc.nodes)
+      else
+        let () = Pure.restore_time ss in
+        let sym = Pure.get_symbols ss in
+        let syms =
+          Extra.StrMap.fold
+            (fun _ s l ->
+              let open Term in
+              Option.map_default
+                (fun p ->
+                  mk_syminfo file
+                    (s.sym_name, s.sym_path, function_symbolkind, p) :: l)
+                l s.sym_pos)
+            sym [] in
+        `List syms
+    in
+    LIO.send_json ofmt (LSP.mk_reply ~id ~result)
 
 
 let get_docTextPosition params =
@@ -226,6 +304,46 @@ let get_node_at_pos doc line pos =
       let loc = Pure.Command.get_pos cmd in
       in_range ?loc (line,pos)
     ) doc.Lp_doc.nodes
+
+(* Returns the byte offset of each Unicode code point in [str],
+   along with the total byte length of the string as a final sentinel.
+   This mapping allows positions expressed in code points to be
+   translated into byte offsets, regardless of the UTF-8 encoding
+   length of individual characters. Being text-based, it also works in
+   regions the checker never reached (mid-edit text, code past
+   a parse error). *)
+let codepoint_offsets (str : string) : int array =
+  let offs = ref [] and i = ref 0 in
+  let n = String.length str in
+  while !i < n do
+    offs := !i :: !offs;
+    i := !i + Uchar.utf_decode_length (String.get_utf_8_uchar str !i)
+  done;
+  Array.of_list (List.rev (n :: !offs))
+
+let token_at_pos (doc : Lp_doc.t) line col : string option =
+  match List.nth_opt (String.split_on_char '\n' doc.Lp_doc.text) line with
+  | None -> None
+  | Some str ->
+    let offs = codepoint_offsets str in
+    let ncp = Array.length offs - 1 in
+    let is_delim k =
+      match str.[offs.(k)] with
+      | ' ' | '\t' | '\r' | '(' | ')' | '[' | ']' | '{' | '}'
+      | ';' | ',' | '"' | '.' | ':' | '@' -> true
+      | _ -> false
+    in
+    if col < 0 then
+      let _ = LIO.log_error
+        "token_at_pos"
+        ("invalid position: " ^ string_of_int col)  in
+      None
+    else if is_delim col || col >= ncp then None
+    else
+      let s = ref col and e = ref col in
+      while !s > 0 && not (is_delim (!s - 1)) do decr s done;
+      while !e + 1 < ncp && not (is_delim (!e + 1)) do incr e done;
+      Some (String.sub str offs.(!s) (offs.(!e + 1) - offs.(!s)))
 
 (** [get_first_error doc] returns the first error inferred from doc.logs *)
 let get_first_error doc =
@@ -313,23 +431,46 @@ let do_definition ofmt ~id params =
 
     (* Lines sent by the client start at 0 *)
     let pt = Range.make_point (ln + 1) pos in
+    (* Ghost symbols (internal symbols used e.g. for unification rules
+       and string literals) have no user-facing definition site one
+       could jump to. *)
+    let definfo_of_sym (s : Term.sym) : J.t =
+      if s.Term.sym_path = Sign.Ghost.path then `Null
+      else
+        let file =
+          Library.(file_of_path s.Term.sym_path ^ lp_src_extension) in
+        let pos = Option.get (Pos.file_start file) s.Term.sym_pos in
+        mk_definfo file pos
+    in
+    (* Fallback when the identifier map has no resolvable entry:
+       jump to the module file for a parsed require/open path;
+       otherwise, look up the token under the cursor in the in-scope
+       symbol table. This can resolve symbols in text not reached by
+       parsing (e.g. during editing or after a parse error). *)
+    let def_fallback () =
+      match RangeMap.find pt doc.module_path_map with
+      | Some (_, path) ->
+        let file = Library.(file_of_path path ^ lp_src_extension) in
+        mk_definfo file (Pos.file_start file)
+      | None ->
+        match token_at_pos doc ln pos with
+        | None ->
+          LIO.log_error "do_definition" "no symbol at point"; `Null
+        | Some tok ->
+          match Extra.StrMap.find_opt tok (Pure.get_symbols ss) with
+          | Some s -> definfo_of_sym s
+          | None ->
+            LIO.log_error "do_definition" "no symbol at point"; `Null
+    in
     let sym_info =
       match get_symbol pt doc.map with
-      | None ->
-        LIO.log_error "do_definition" "no symbol at point"; `Null
+      | None -> def_fallback ()
       | Some (qid, _) ->
         LIO.log_error "do_definition" (snd qid);
         match Pure.find_sym ss qid with
-        | None -> `Null
-        (* Ghost symbols (internal symbols used e.g. for unification
-           rules and string literals) have no user-facing definition
-           site one could jump to. *)
-        | Some s when s.Term.sym_path = Sign.Ghost.path -> `Null
-        | Some s ->
-          let file =
-            Library.(file_of_path s.Term.sym_path ^ lp_src_extension) in
-          let pos = Option.get (Pos.file_start file) s.sym_pos in
-          mk_definfo file pos
+         | Some s -> definfo_of_sym s
+         | None when fst qid = [] -> def_fallback ()
+         | None -> `Null
     in
     let msg = LSP.mk_reply ~id ~result:sym_info in
     LIO.send_json ofmt msg
