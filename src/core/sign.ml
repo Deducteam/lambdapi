@@ -34,7 +34,8 @@ type t =
   ; sign_ind      : ind_data SymMap.t ref
   ; sign_tc       : SymSet.t ref
   ; sign_tci      : sym list ref
-  (** Stores instances that are tried from right to left by the tc solver. *)
+  (** Instances must be compiled in the same order upon open,
+      hence the list to keep order. *)
   ; sign_cp_pos   : cp_pos list SymMap.t ref }
 
 (** [mem sign name] checks whether a symbol named [name] exists in [sign]. *)

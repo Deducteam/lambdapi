@@ -323,7 +323,7 @@ let tc_solver_prog =
 (** If the head symbol of the conclusion of the type of [sym] is a typeclass
     in [ss], [add_tc_instance ss pos sym prog] compiles and adds a rule to
     the tc solver program [prog] declaring [sym] as an instance of that
-    class. *)
+    class. Newer rules are tried first. *)
 let add_tc_instance : Sig_state.t -> Common.Pos.popt -> Term.sym ->
   Elpi.API.Compile.program -> Elpi.API.Compile.program =
   fun ss pos sym base ->
