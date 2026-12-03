@@ -261,7 +261,7 @@ let handle : Sig_state.t -> proof_state option -> p_query -> result =
       let (t, a) = infer ss pt.pos p ctxt t in
       let (u, b) = infer ss pu.pos p ctxt u in
       p := {!p with to_solve = (ctxt,a,b)::!p.to_solve};
-      if Unif.solve_noexn p then
+      if Elpi_handle.solve_with_tc ctxt ss pos p then
         if !p.unsolved = [] then begin
           if Eval.eq_modulo ctxt t u = must_fail then
              fatal pos "Assertion failed."
