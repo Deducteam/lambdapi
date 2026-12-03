@@ -179,7 +179,7 @@ let lambdapi_builtin_declarations : BuiltIn.declaration list =
 pred compile i:symbol o:prop.
 
 %calls the typeclass solver on a list of goals,
-%instantiating elpi variables associated with the
+%instantiating elpi variables associated with them in the process
 pred msolve i:list sealed-goal.|};
 
   LPDoc "---- Builtin predicates ----";
