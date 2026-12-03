@@ -9,11 +9,8 @@ DIR="zenon_modulo"
 
 # Cleaning command (clean and exit).
 if [[ "$#" -eq 1 && ("$1" = "clean" || "$1" = "fullclean") ]]; then
-  rm -rf ${DIR}
-  if [[ "$1" = "fullclean" ]]; then
-    rm -f zenon_modulo.tar
-  fi
-  exit 0
+  if [[ -d ${DIR} ]]; then find ${DIR} -name '*.lpo' -delete; fi
+  if [[ "$1" = "fullclean" ]]; then rm -rf ${DIR}.tar ${DIR}; fi
 fi
 
 # Rejecting other command line arguments.

@@ -27,7 +27,7 @@ symb goal  : term -> term -> goal = "lp.0".
 pred compile i:symbol o:prop.
 
 %calls the typeclass solver on a list of goals,
-%instantiating elpi variables associated with the
+%instantiating elpi variables associated with them in the process
 pred msolve i:list sealed-goal.
 
 % ---- Builtin predicates ----

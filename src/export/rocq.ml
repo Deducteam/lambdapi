@@ -23,17 +23,19 @@ let is_valid_first_letter =
   function 'a'..'z' | 'A'..'Z' | '_' -> true | _ -> false
 let is_valid_letter =
   function 'a'..'z' | 'A'..'Z' | '_' | '0'..'9' | '\'' -> true | _ -> false
+let keywords =
+  List.fold_left (fun acc s -> StrSet.add s acc) StrSet.empty
+    (* https://rocq-prover.org/refman/language/core/basic.html *)
+    (* We remove "_" from the list because, in both Lambdapi and Rocq, "_" can
+       only be used as an (unbindable) variable name. *)
+    [(*"_";*) "Axiom"; "CoFixpoint"; "Definition"; "Fixpoint"; "Hypothesis"
+    ; "Parameter"; "Prop"; "SProp"; "Set"; "Theorem"; "Type"; "Variable"
+    ; "as"; "at"; "cofix"; "else"; "end"; "fix"; "for"; "forall"; "fun"
+    ; "if"; "in"; "is"; "let"; "match"; "of"; "return"; "then"; "where"
+    ; "with"; "by"; "exists"; "exists2"; "using"]
 let is_valid_rocq_id s =
   s <> "" && is_valid_first_letter s.[0] && String.for_all is_valid_letter s
-
-let invalid_names = ref StrSet.empty
-
-let set_name_check_function() =
-  Stt.check := fun pos s ->
-    if not (is_valid_rocq_id s) then
-      if !Stt.only_check_names then
-        invalid_names := StrSet.add s !invalid_names
-      else fatal pos "invalid Rocq identifier: %s" s
+  && not (StrSet.mem s keywords)
 
 (** Translation of terms. *)
 
@@ -149,14 +151,13 @@ and typopt ctx oc t = Option.iter (prefix " : " (term ctx) oc) t
 
 (** Translation of commands. *)
 
-let check_names {elt;_} =
-  match elt with
-  | P_symbol{p_sym_nam={elt=n;_};_}
-    when not (is_mapped n)
-      && not (StrMap.mem n !rmap)
-      && not (is_valid_rocq_id n) ->
-    invalid_names := StrSet.add n !invalid_names
-  | _ -> ()
+let check_name pos s =
+  if not (StrMap.mem s !rmap) && not (is_valid_rocq_id s) then
+    fatal pos "invalid Rocq identifier: %s" s
+
+let check_ident id = check_name id.pos id.elt
+
+let check_path p = List.iter (check_name p.pos) p.elt
 
 let pqid_of_pid {elt; pos} = {elt=([],elt); pos}
 
@@ -182,26 +183,31 @@ let get_instance l prefix =
 let command oc {elt; pos} =
   begin match elt with
   | P_open(_,true,ps) ->
-      string oc "Import "; list path " " oc ps; string oc ".\n"
+    string oc "Import "; list p_path " " oc ps; string oc ".\n"
   | P_open(_,false,ps) ->
-      string oc "Export "; list path " " oc ps; string oc ".\n"
-  | P_require (None, ps) ->
-      string oc "Require "; list path " " oc ps; string oc ".\n"
-  | P_require (Some true, ps) ->
-      string oc "Require Import "; list path " " oc ps; string oc ".\n"
-  | P_require (Some false, ps) ->
-      string oc "Require Export "; list path " " oc ps; string oc ".\n"
+    string oc "Export "; list p_path " " oc ps; string oc ".\n"
+  | P_require (b,ps) ->
+    List.iter check_path ps;
+    string oc "Require ";
+    begin match b with
+    | None -> ()
+    | Some true -> string oc "Import "
+    | Some false -> string oc "Export "
+    end;
+    list p_path " " oc ps; string oc ".\n"
   | P_require_as (p,i) ->
+    check_path p; check_ident i;
     Stt.alias := StrMap.add i.elt p.elt !Stt.alias;
-    string oc "Module "; ident oc i; string oc " := "; path oc p;
+    string oc "Module "; ident oc i; string oc " := "; p_path oc p;
     string oc ".\n"
   | P_symbol
     { p_sym_mod; p_sym_kw=_; p_sym_nam; p_sym_arg; p_sym_typ;
       p_sym_trm; p_sym_prf=_; p_sym_def } ->
-      if not (is_mapped p_sym_nam.elt) then
+    if not (is_mapped p_sym_nam.elt) then
+      begin
+        check_ident p_sym_nam;
         let p_sym_arg = add_class_param p_sym_arg in
-        let modifiers =
-        begin match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
+        let modifiers = match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
           | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
             (* If they have a type, opaque or private defined symbols are
                translated as Lemma's so that their definition is loaded in
@@ -233,14 +239,35 @@ let command oc {elt; pos} =
             string oc ", "; term ctx oc t; string oc suffix;
             res
           | _ -> wrn pos "Command not translated."; []
-        end in List.iter (add_modifier oc (pqid_of_pid p_sym_nam)) modifiers
+        in List.iter (add_modifier oc (pqid_of_pid p_sym_nam)) modifiers
+      end
   | P_cmd_opaque qid -> add_modifier oc qid {elt=P_opaque;pos}
   | P_cmd_typeclass qid -> add_modifier oc qid {elt=P_typeclass;pos}
   | P_cmd_instance qid -> add_modifier oc qid {elt=P_instance;pos}
   | _ -> wrn pos "Command not translated."
   end
 
-let commands oc = Stream.iter (command oc)
+(** Checking names only. *)
+
+let invalid_names = ref StrSet.empty
+
+let add_invalid_name n = invalid_names := StrSet.add n !invalid_names
+
+let check_name s = if not (is_valid_rocq_id s) then add_invalid_name s
+
+let check_path p = List.iter check_name p.elt
+
+let check_names {elt;_} =
+  match elt with
+  | P_require(_,ps) -> List.iter check_path ps
+  | P_require_as(p,i) -> check_path p; check_name i.elt
+  | P_symbol{p_sym_nam={elt=n;_};_}
+    when not (is_mapped n)
+      && not (StrMap.mem n !rmap)
+      && not (is_valid_rocq_id n) -> add_invalid_name n
+  | _ -> ()
+
+(** Main function. *)
 
 let print : p_commands -> unit = fun cs ->
   if !Stt.only_check_names then

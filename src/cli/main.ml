@@ -674,16 +674,14 @@ let cmd_export =
       | None -> Common.Error.fatal_no_pos "No output format given."
       | Some o -> o
     in
-    if Filename.extension file = ".lp" then
-      Parsing.Package.set_root_path (Filename.dirname file);
+    Parsing.Package.set_root_path (Filename.dirname file);
     begin
       match output with
       | SttRocq | SttLean ->
         Export.Stt.current_mp :=
-          if Filename.extension file = ".lp" then
-            (* remove the root_path from the module path *)
-            List.tl (Common.Library.path_of_file Parsing.LpLexer.escape file)
-          else [Filename.basename (Filename.chop_extension file)]
+          (* remove the root_path from the module path *)
+          Common.Library.drop_root_path
+            (Common.Library.path_of_file Parsing.LpLexer.escape file)
       | _ -> ()
     end;
     let parse = Parsing.Parser.parse_file in
@@ -695,10 +693,8 @@ let cmd_export =
     | Xtc -> Export.Xtc.sign Format.std_formatter (compile file)
     | RawRocq ->
       Option.iter Export.Stt.set_renaming !renaming;
-      Export.Rocq.set_name_check_function();
       Export.Rocq.print (parse file)
     | SttRocq ->
-      Export.Rocq.set_name_check_function();
       Export.Stt.stt := true;
       Option.iter Export.Stt.set_renaming !renaming;
       Option.iter Export.Stt.set_encoding !encoding;
@@ -913,6 +909,38 @@ let cmd_parse =
     List.iter handle files
 
 (*-------------------------------------------------------------------------*)
+(** undefined command *)
+(*-------------------------------------------------------------------------*)
+
+let cmd_undefined =
+  let summary =
+    "Print the symbols having no rule or no definition." in
+  let c = add_command
+            { name = "undefined"
+            ; args = "[OPTION …] FILE"
+            ; summary
+            ; desc =
+"Print on stdout the symbols of FILE having no rule or no definition."
+            ; options = compile_options } in
+  fun args ->
+  match parse_options c.options args with
+  | [] -> Common.Error.fatal_no_pos "No file provided."
+  | _::_::_ -> Common.Error.fatal_no_pos "Too many arguments."
+  | [file] ->
+    Parsing.Package.set_root_path (Filename.dirname file);
+    Timed.(Common.Console.verbose := 0);
+    let sign = compile file in
+    let open Core.Term in
+    (* do not print the root_path *)
+    let p = Common.Library.drop_root_path sign.sign_path in
+    let print n s =
+      if Timed.(s.sym_expo <> Privat && not !(s.sym_opaq)
+                && !(s.sym_rules) = [] && !(s.sym_def) = None) then
+        Format.printf "%a.%s\n" Common.Path.pp p n
+    in
+    Lplib.Extra.StrMap.iter print Timed.(!(sign.Core.Sign.sign_symbols))
+
+(*-------------------------------------------------------------------------*)
 (** search command *)
 (*-------------------------------------------------------------------------*)
 
@@ -1087,6 +1115,7 @@ let main = function
   | "lsp"::args -> cmd_lsp args
   | "parse"::args -> cmd_parse args
   | "search"::args -> cmd_search args
+  | "undefined"::args -> cmd_undefined args
   | "uninstall"::args -> cmd_uninstall args
   | "websearch"::args -> cmd_websearch args
   | s::_ -> Common.Error.fatal_no_pos "Unknown command: %s." s

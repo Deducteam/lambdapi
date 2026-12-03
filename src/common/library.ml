@@ -16,6 +16,9 @@ let resources_dir =
 (** Root path. *)
 let root_path : Path.t Stdlib.ref = Stdlib.ref []
 
+let drop_root_path (p:Path.t): Path.t =
+  List.drop (List.length Stdlib.(!root_path)) p
+
 (** Representation of the mapping from module paths to files. *)
 module LibMap :
   sig
