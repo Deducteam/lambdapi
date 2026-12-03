@@ -1,6 +1,6 @@
 (** Evaluation and conversion. *)
 
-open Lplib open Extra
+open Lplib
 open Common open Error open Debug
 open Term
 open Print
@@ -66,24 +66,31 @@ let snf : (term -> term) -> (term -> term) = fun whnf ->
     if Logger.log_enabled() then log_snf "snf %a" term t;
     let t = whnf t in
     if Logger.log_enabled() then log_snf "whnf = %a" term t;
-    match t with
+    match get_args t with
+    | Symb s,[_;_] when Ac.is_ac s ->
+        let al = Ac.get_ac s t in
+        Ac.comb s (List.map snf al)
+    | _ ->
+    (match t with
     | Vari _
     | Type
     | Kind
     | Symb _
     | Plac _ (* may happen when reducing coercions *)
       -> t
-    | LLet(_,t,b) -> snf (subst b t)
+    | Appl(a,b) -> mk_Appl(snf a, snf b)
     | Prod(a,b) ->
       mk_Prod(snf a, let x,b = unbind b in bind_var x (snf b))
     | Abst(a,b) ->
-      mk_Abst(snf a, let x,b = unbind b in bind_var x (snf b))
-    | Appl(t,u) -> mk_Appl(snf t, snf u)
-    | Meta(m,ts) -> mk_Meta(m, Array.map snf ts)
-    | Patt(i,n,ts) -> mk_Patt(i,n,Array.map snf ts)
+        mk_Abst(snf a, let x,b = unbind b in bind_var x (snf b))
+    | Meta(m,ts) ->
+        mk_Meta(m, Array.map snf ts)
+    | Patt(i,n,ts) ->
+        mk_Patt(i,n,Array.map snf ts)
+    | LLet _ -> assert false (* Not in whnf! *)
     | Bvar _ -> assert false
     | Wild -> assert false
-    | TRef _ -> assert false
+    | TRef _ -> assert false)
   in snf
 
 type rw_tag = NoBeta | NoRw | NoExpand
@@ -193,18 +200,6 @@ let _eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
 
 let eq_modulo norm cfg t = Ac.eq_modulo Timed.(!eta_equality) (norm cfg) t
 
-(** Abstract machine stack. *)
-type stack = term list
-
-(** [to_tref t] transforms {!constructor:Appl} into
-   {!constructor:TRef}. *)
-let to_tref : term -> term = fun t ->
-  match t with
-  | TRef _ -> t
-  | (Appl _|LLet _) -> mk_TRef(Timed.ref(Some t))
-  | Symb s when s.sym_prop <> Const -> mk_TRef(Timed.ref(Some t))
-  | t when Ac.is_ac_whnf t -> mk_TRef(Timed.ref(Some t))
-  | t -> t
 
 (** {1 Define the main {!whnf} function that takes a {!config} as argument} *)
 let depth = Stdlib.ref 0
@@ -227,13 +222,56 @@ let deep_log info f x =
       decr depth;
       raise e
 
+(** Reduction procedure for pattern-matching against
+    a symbol pattern. If the term is "stored" (hence this means
+    there are multiple rules applicable: some with a variable pattern
+    and some with a specialized pattern. The [to_tref] function is used
+    to share reductions.
+    E.g: if [t] is matched against patterns [x | (c (c y))] it has to be
+    reduced. Assume it is of the form [c u] and that the first rule
+    (the one with the [x] pattern) is applied then [x] is bound to
+    the reduct of [t] of the form [c (c v)], not [t] nor [c u].
+    Actually, [x] is assigned the mutable term [c u], where [u] will
+    be replaced by [c v] when matched against pattern [c y].
+  *)
+let to_tref : term -> term = fun t ->
+  match t with
+  | TRef _ -> t
+  | (Appl _|LLet _) -> mk_TRef(Timed.ref(Some t))
+  | Symb s when s.sym_prop <> Const -> mk_TRef(Timed.ref(Some t))
+  | t when Ac.is_ac_whnf t -> mk_TRef(Timed.ref(Some t))
+  | t -> t
+
+let whnf_matched whnf_stk store examined =
+  let s = Stdlib.(!steps) in
+  let (t, args) = deep (whnf_stk examined) [] in
+  let args = if store then List.map to_tref args else args in
+  (* If some reduction has been performed by [whnf_stk] ([steps <>
+     0]), update the value of [examined] which may be stored into
+     [vars]. *)
+  if Stdlib.(!steps) <> s then
+    begin
+      match examined with
+      | TRef(v) ->
+          incr Ac.shr;
+          log_whnf (Color.yel"update: %a ==> %a")
+            (D.option term) Timed.(!v) term (add_args t args);
+          Timed.(v := Some(add_args t args))
+      | _       -> ()
+    end;
+  t, args
+
+
+(** Abstract machine stack. *)
+type stack = term list
+
+
 (** [whnf cfg t] computes a whnf of the term [t] wrt configuration [c]. *)
 let rec whnf : Ac.cfg -> config -> term -> term = fun ac cfg t ->
   let n = Stdlib.(!steps) in
   let u, stk = whnf_stk ac cfg t [] in
-  let t' =
-    if Stdlib.(!steps) <> n then add_args u stk else unfold t in
-  if Ac.is_ac_whnf t then Ac.tag_full_ac t' else t'
+  if Stdlib.(!steps) <> n then add_args u stk
+  else (log_whnf "whnf: no progress(%d): %a %a" n term t term (add_args u stk); unfold t)
 
 (** [whnf_stk cfg t stk] computes a whnf of [add_args t stk] wrt
     configuration [c]. *)
@@ -242,13 +280,11 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
   if Logger.log_enabled () then
     log_whnf "%awhnf_stk%a %a %a"
       D.depth !depth Ac.cfg ac term t (D.list term) stk;
-  if Ac.is_full_ac_whnf t then t,stk else
-  let n = Stdlib.(!steps) in
-  let t =
+(*  let t =
     if Ac.is_ac_whnf t then
       (Ac.log_ac "%aAC already in whnf: %a"
          D.depth !depth term t;incr Ac.ac_cut; t)
-    else Ac.whnf_ac ac (deep (fun ac t -> whnf ac cfg t)) t in
+    else Ac.whnf_ac ac (deep (fun ac t -> whnf ac cfg t)) t in*)
   let t = unfold t in
   match t, stk with
   | Appl(f,u), stk -> whnf_stk ac cfg f (to_tref u::stk)
@@ -271,13 +307,20 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
       else (incr_steps "delta"; whnf_stk ac cfg t stk)
     | None when not cfg.Config.rewrite -> r
     | None when Ac.is_current_ac_sym ac s -> r
+    | None when Ac.is_ac s && List.length stk=2 ->
+        Ac.ac_whnf_stk (tree_walk cfg) (fun ac -> whnf ac cfg) s stk
     | _ ->
+        let stk =
+          if Ac.is_c s then
+            Ac.commu_stk (deep (whnf Ac.ac_dflt cfg)) stk
+          else stk in
+        let n = Stdlib.(!steps) in
         (* FIXME: steps may go back if tree_walk performed steps *)
-      (match Ac.ac_walk (tree_walk cfg) s stk with
-       | None -> Ac.log_ac "%ano rule applies; steps(%d) now: %d"
-                   D.depth !depth n Stdlib.(!steps);
-                 Stdlib.(steps := n); h, stk
-       | Some (t', stk') ->
+        (match (*Ac.ac_walk*) (tree_walk cfg) s stk with
+         | None -> Ac.log_ac "%ano rule applies; steps(%d) now: %d"
+                     D.depth !depth n Stdlib.(!steps);
+                   Stdlib.(steps := n); h, stk
+         | Some (t', stk') ->
            if Logger.log_enabled () then
              log_whnf "%aapply rewrite rule for %a -> %a"
                D.depth !depth Raw.sym s term (add_args t' stk');
@@ -316,19 +359,15 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
     the stack [stk] may be imperatively updated since a reduction step taken
     in elements of the stack is preserved (this is done using
     {!constructor:Term.term.TRef}). *)
+
 and tree_walk : config -> sym -> stack -> (term * stack) option =
   fun cfg s stk ->
   let (lazy capacity, lazy tree) = cfg.dtree s in
-  let vars = Array.make capacity mk_Kind in (* dummy terms *)
-  let bound = Array.make capacity None in
-  (* [walk tree stk cursor vars_id id_vars] where [stk] is the stack of terms
-     to match and [cursor] the cursor indicating where to write in the [vars]
-     array described in {!module:Term} as the environment of the RHS during
-     matching. [vars_id] maps the free variables contained in the term to the
-     indexes defined during tree build, and [id_vars] is the inverse mapping
-     of [vars_id]. *)
-  let rec walk tree stk cursor vars_id id_vars =
-    if Logger.log_enabled() then
+  let open Tree in
+  let ws = init_walk capacity stk in
+  let rec walk tree ws =
+    let {vars;cursor;vars_id;stk;_} = ws in
+    if false&&Logger.log_enabled() then
       log_rew "%awalk %a %a %d %a" D.depth !depth
         sym s (D.list term) stk cursor
         (D.map VarMap.iter Raw.var "," D.int ";") vars_id;
@@ -336,189 +375,34 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
     match tree with
     | Fail -> None
     | Leaf(rhs_subst, r) -> (* Apply the RHS substitution *)
-        (* Allocate an environment where to place terms coming from the
-           pattern variables for the action. *)
-        assert (List.length rhs_subst = r.vars_nb);
-        let env_len = r.vars_nb + r.xvars_nb in
-        let env = Array.make env_len None in
-        (* Retrieve terms needed in the action from the [vars] array. *)
-        let f (pos, (slot, xs)) =
-          match bound.(pos) with
-          | Some(_) -> env.(slot) <- bound.(pos)
-          | None    ->
-              let var id = try IntMap.find id id_vars
-                           with Not_found -> assert false in
-              let xs = Array.map var xs in
-              env.(slot) <- Some(bind_mvar xs vars.(pos))
-        in
-        List.iter f rhs_subst;
-        (* Complete the array with fresh meta-variables if needed. *)
-        for i = r.vars_nb to env_len - 1 do
-          env.(i) <- Some(bind_mvar [||] (mk_Plac false))
-        done;
-        Some (subst_patt env r.rhs, stk)
-    | Cond({ok; cond; fail})                              ->
-        let next =
-          match cond with
-          | CondNL((i,vi), (j,vj)) ->
-              if Logger.log_enabled() then
-                log_rew "%aCondNL(%d[%a],%d[%a]) %a ≟ %a" D.depth !depth
-                  i (Array.pp D.int ",") vi j (Array.pp D.int ",") vj
-                  Raw.term vars.(i) Raw.term vars.(j);
-              let var id = try IntMap.find id id_vars
-                           with Not_found -> assert false in
-              let vj = Array.map var vj in
-              let bj = bind_mvar vj vars.(j) in
-              let vi = Array.map (fun id -> mk_Vari (var id)) vi in
-              let tj = msubst bj vi in
-              if deep_log "NL"
-                   (eq_modulo (whnf Ac.ac_dflt) cfg vars.(i)) tj then ok
-              else fail
-          | CondFV(i,xs) ->
-              let allowed =
-                (* Variables that are allowed in the term. *)
-                let fn id =
-                  try IntMap.find id id_vars with Not_found -> assert false
-                in
-                Array.map fn xs
-              in
-              let forbidden =
-                (* Term variables forbidden in the term. *)
-                IntMap.filter (fun id _ -> not (Array.mem id xs)) id_vars
-              in
-              (* Ensure there are no variables from [forbidden] in [b]. *)
-              let no_forbidden b =
-                not (IntMap.exists (fun _ x -> occur_mbinder x b)
-                       forbidden)
-              in
-              (* We first attempt to match [vars.(i)] directly. *)
-              let b = bind_mvar allowed vars.(i) in
-              if no_forbidden b
-              then (bound.(i) <- Some b; ok) else
-              (* As a last resort we try matching the SNF. *)
-              let b = bind_mvar allowed (snf (whnf Ac.ac_dflt cfg) vars.(i)) in
-              if no_forbidden b
-              then (bound.(i) <- Some b; ok)
-              else fail
-        in
-        walk next stk cursor vars_id id_vars
+        Some(walk_leaf ws rhs_subst r)
+    | Cond{ok; cond=CondNL((i,vi as pi),(j,vj as pj)); fail} ->
+        if Logger.log_enabled() then
+          log_rew "%aCondNL(%d[%a],%d[%a]) %a ≟ %a" D.depth !depth
+            i (Array.pp D.int ",") vi j (Array.pp D.int ",") vj
+            Raw.term vars.(i) Raw.term vars.(j);
+        let test =
+          deep_log "NL" (walk_cond_nl (eq_modulo (whnf Ac.ac_dflt) cfg) ws) (pi,pj) in
+        if test then walk ok ws else walk fail ws
+    | Cond({ok; cond=CondFV(i,xs); fail}) ->
+        let test =
+          walk_cond_fv (snf (whnf Ac.ac_dflt cfg)) ws (i,xs) in
+        if test then walk ok ws else walk fail ws
     | Eos(l, r)                                                    ->
         let next = if stk = [] then l else r in
-        walk next stk cursor vars_id id_vars
+        walk next ws
     | Node({swap; children; store; abstraction; default; product}) ->
-        match List.destruct stk swap with
-        | exception Not_found     -> None
-        | (left, examined, right) ->
-        if TCMap.is_empty children && abstraction = None && product = None
-        (* If there is no specialisation tree, try directly default case. *)
-        then
-          let fn t =
-            let cursor =
-              if store then (vars.(cursor) <- examined; cursor + 1)
-              else cursor
-            in
-            let stk = List.reconstruct left [] right in
-            walk t stk cursor vars_id id_vars
-          in
-          Option.bind default fn
-        else
-          let s = Stdlib.(!steps) in
-          let (t, args) = deep (whnf_stk Ac.ac_dflt cfg examined) [] in
-          let args = if store then List.map to_tref args else args in
-          (* If some reduction has been performed by [whnf_stk] ([steps <>
-             0]), update the value of [examined] which may be stored into
-             [vars]. *)
-          if Stdlib.(!steps) <> s then
-            begin
-              match examined with
-              | TRef(v) ->
-                  incr Ac.shr;
-                  log_whnf (Color.yel"update: %a ==> %a")
-                    (D.option term) Timed.(!v) term (add_args t args);
-                  Timed.(v := Some(add_args t args))
-              | _       -> ()
-            end;
-          let cursor =
-            if store then (vars.(cursor) <- add_args t args; cursor + 1)
-            else cursor
-          in
-          (* [default ()] carries on the matching on the default branch of the
-             tree. Nothing is added to the stack. *)
-          let default () =
-            let fn d =
-              let stk = List.reconstruct left [] right in
-              walk d stk cursor vars_id id_vars
-            in
-            Option.bind default fn
-          in
-          (* [walk_binder a  b  id tr]  matches  on  binder  [b]  of type  [a]
-             introducing variable  [id] and branching  on tree [tr].  The type
-             [a] and [b] substituted are re-inserted in the stack.*)
-          let walk_binder a b id tr =
-            let (bound, body) = unbind b in
-            let vars_id = VarMap.add bound id vars_id in
-            let id_vars = IntMap.add id bound id_vars in
-            let stk = List.reconstruct left (a::body::args) right in
-            walk tr stk cursor vars_id id_vars
-          in
-          match t with
-          | Type       ->
-              begin
-                try
-                  let matched = TCMap.find TC.Type children in
-                  let stk = List.reconstruct left args right in
-                  walk matched stk cursor vars_id id_vars
-                with Not_found -> default ()
-              end
-          | Symb(s)    ->
-              let cons = TC.Symb(s.sym_path, s.sym_name, List.length args) in
-              begin
-                try
-                  (* Get the next sub-tree. *)
-                  let matched = TCMap.find cons children in
-                  (* Re-insert the arguments the symbol is applied to in the
-                     stack. *)
-                  let stk = List.reconstruct left args right in
-                  walk matched stk cursor vars_id id_vars
-                with Not_found -> default ()
-              end
-          | Vari(x)    ->
-              begin
-                try
-                  let id = VarMap.find x vars_id in
-                  let matched = TCMap.find (TC.Vari(id)) children in
-                  (* Re-insert the arguments the variable is applied to in the
-                     stack. *)
-                  let stk = List.reconstruct left args right in
-                  walk matched stk cursor vars_id id_vars
-                with Not_found -> default ()
-              end
-          | Abst(a, b) ->
-              begin
-                match abstraction with
-                | None        -> default ()
-                | Some(id,tr) -> walk_binder a b id tr
-              end
-          | Prod(a, b) ->
-              begin
-                match product with
-                | None        -> default ()
-                | Some(id,tr) -> walk_binder a b id tr
-              end
-          | Kind
-          | Patt _
-          | Meta(_, _) -> default ()
-          | Plac _     -> assert false
-             (* Should not appear in typechecked terms. *)
-          | TRef(_)    -> assert false (* Should be reduced by [whnf_stk]. *)
-          | Appl(_)    -> assert false (* Should be reduced by [whnf_stk]. *)
-          | LLet(_)    -> assert false (* Should be reduced by [whnf_stk]. *)
-          | Bvar _     -> assert false
-          | Wild       -> assert false (* Should not appear in terms. *)
+        let node = (swap,children,store,abstraction,default,product) in
+        (match walk_node (whnf_matched (whnf_stk Ac.ac_dflt cfg)) ws node with
+         | Some(next,ws') -> walk next ws'
+         | None -> None)
   in
-  walk tree stk 0 VarMap.empty IntMap.empty
+  walk tree ws
 
-let whnf = whnf Ac.ac_dflt
+let whnf cfg t =
+  let r = whnf Ac.ac_dflt cfg t in
+  log_whnf "whnf: %a -> %a" term t term r;
+  r 
 
 (** {1 Define exposed functions}
     that take optional arguments rather than a config. *)

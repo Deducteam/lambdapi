@@ -18,7 +18,17 @@ val ac_dflt : cfg
 val cfg : cfg pp
 
 
+val is_c : sym -> bool
 val is_ac : sym -> bool
+val get_ac : sym -> term -> term list
+val comb : sym -> term list -> term
+
+
+val commu_stk : (term -> term) -> term list -> term list
+val ac_whnf_stk :
+  (sym->term list->(term*term list)option) ->
+  (cfg -> term -> term) -> sym -> term list -> term * term list
+
 val is_ac_whnf : term -> bool
 val is_full_ac_whnf : term -> bool
 val tag_full_ac : term -> term
@@ -26,5 +36,3 @@ val is_current_ac_sym : cfg -> sym -> bool
 
 val eq_modulo : bool -> (term -> term) -> term eq
 val whnf_ac : cfg -> (cfg -> term -> term) -> term -> term
-val ac_walk : (sym -> term list -> (term * term list) option) ->
-              sym -> term list -> (term * term list) option

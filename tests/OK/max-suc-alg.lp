@@ -32,18 +32,18 @@ symbol s : L → ℕ → L;
 right associative commutative symbol ⊕ : L → L → L;
 notation ⊕ infix right 10;
 
-// Translation of Agda's levels to the s-max algebra 
+// Translation of Agda's levels to the s-max algebra
 rule Z       ↪ s z Oₙ
 with S $x    ↪ s $x (sₙ Oₙ)
 with $x ∪ $y ↪ $x ⊕ $y
 with V $x    ↪ s ($x ⊕ z) Oₙ;
 
 // rules for deciding the s-max algebra
+//debug +oknd;
 rule s (s $x $p) $q ↪ s $x ($p + $q)
 with s ($x ⊕ $y) $p ↪ s $x $p ⊕ s $y $p;
 
-rule s $x $p ⊕ s $x $q ↪ s $x ($p ⊕ₙ $q)
-with s $x $p ⊕ (s $x $q ⊕ $y) ↪ s $x ($p ⊕ₙ $q) ⊕ $y;
+rule s $x $p ⊕ s $x $q ↪ s $x ($p ⊕ₙ $q);
 
 // tests
 constant symbol x : L;
