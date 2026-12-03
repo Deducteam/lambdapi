@@ -40,7 +40,7 @@ type t = {
   mutable final : Pure.state option; (* Only mutated after parsing. *)
   nodes : doc_node list;
   (* We save the list of nodes built by the last parse-error-free check.
-     when a mid-edit text fails to parse, queries that need the cursor's
+     When a in-progress edit fails to parse, queries that need the cursor's
      command (proof context for completion and hover) fall back to these. *)
   good_nodes : doc_node list;
   (* severity is same as LSP specifications : https://git.io/JiGAB *)
