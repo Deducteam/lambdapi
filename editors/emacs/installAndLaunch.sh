@@ -4,9 +4,9 @@
 #
 set -euo pipefail
 
-EGLOT_V="${1:-0}"
-MATH_SYMB_V="${2:-0}"
-HIGHLIGHT_V="${3:-0}"
+EGLOT_V="${1:-0}" # "0" to use the latest version. Default
+MATH_SYMB_V="${2:-0}" # "0" to use the latest version. Default
+HIGHLIGHT_V="${3:-0}" # "0" to use the latest version. Default
 
 EMACS=/snap/bin/emacs
 if [[ ! -x "$EMACS" ]]; then
@@ -97,9 +97,6 @@ checkout() {
 }
 
 # ---- installation ----
-
-echo "Create $ELPA folder ..."
-mkdir -p "$ELPA"
 
 echo "Installing refactor, a dependency of Eglot, from ELPA..."
 emacs_batch --eval "(progn
