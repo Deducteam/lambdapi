@@ -42,3 +42,9 @@ install: lambdapi.pkg $(LP) $(LPO)
 uninstall: lambdapi.pkg
 	@echo lambdapi uninstall ...
 	@lambdapi uninstall
+
+.PHONY: print-undefined
+print-undefined: $(LP:%=%-undefined)
+
+%.lp-undefined: %.lp
+	lambdapi undefined $<
