@@ -1,9 +1,10 @@
 (* AC specific functions *)
 
-open Lplib open Base (*open Extra*)
-open Common (*open Error*) open Debug
+open Lplib open Base
+open Common open Debug
 open Term
 open Print
+
 
 let mk_Appl = mk_Appl_not_canonical
 
@@ -44,6 +45,7 @@ let stat() =
 
 let _ = at_exit stat
 
+
 (** {1 Simple term manipulations related to AC *)
 
 let is_ac : sym -> bool = fun s ->
@@ -79,7 +81,6 @@ let get2_args_or_ac t1 t2 ~ac ~nonac =
   | (h1,stk1),(h2,stk2) -> nonac h1 stk1 h2 stk2
 
 
-
 let full_ac_mv =
   { meta_key   = -2
   ; meta_type  = Timed.ref mk_Kind
@@ -97,44 +98,6 @@ let ac_mv =
                  Timed.ref (Some(bind_mvar [|x|] (mk_Vari x))) }
 
 let tag_ac t = incr tag; mk_Meta(ac_mv,[|t|])
-
-(*let term_tag t =
-  match t with
-  | Bvar _ -> "Bvar"
-  | Vari _ -> "Vari"
-  | Type -> "TYPE"
-  | Kind -> "KIND"
-  | Symb _ -> "Symb"
-  | Prod _ -> "Prod"
-  | Abst _ -> "Abst"
-  | Appl _ -> "Appl"
-  | Meta _ -> "Meta"
-  | Patt _ -> "Patt"
-  | Plac _ -> "Plac"
-  | Wild -> "Wild"
-  | TRef _ -> "TRef"
-  | LLet _ -> "LLet"
- *)
-let rec has_ac_tags tags t =
-  match t with
-  | Meta(m,_) when List.memq m tags -> true
-  | Meta(m, ts) ->
-      begin
-        match Timed.(!(m.meta_value)) with
-        | None    -> false
-        | Some(b) ->
-           has_ac_tags tags (msubst b ts) (* /!\ msubst removes tags? *)
-      end
-  | TRef(r) ->
-      begin
-        match Timed.(!r) with
-        | None    -> false
-        | Some(v) -> has_ac_tags tags v
-      end
-  | _ -> false
-
-let is_ac_whnf = has_ac_tags [ac_mv; full_ac_mv]
-let is_full_ac_whnf = has_ac_tags [full_ac_mv]
 
 let term =
   let v = ac_mv.meta_value in
@@ -179,6 +142,7 @@ let right_comb s =
     [s] to [ts]. *)
 let comb s =
   on_ac_side s ~left:left_comb ~right:right_comb s
+
 
 (** {1 A total order on terms.}
     It is stable by reduction because it compares normal forms.
@@ -311,9 +275,85 @@ let norm_cmp norm : term effectful_comparison_function =
   in cmp_nf (* assuming here that t1 and t2 are normalized,
                otherwise call cmp. Maybe we can check... *)
 
+(** Merge sort utils *)
+(* The state of merge sort : an arbitrary list of sorted lists.
+   Each sorted list comes with its lenght so we don't recompute
+   it many times. We merge two sorted lists when they are of
+   comparable size. So an invariant is that the main list
+    contains list in strictly decreasing length. *)
+type 'a merge_list = ('a list * int) list
+
+let rec merge2 (norm,ord as order) al bl acc =
+  match al,bl with
+  | [], _ -> List.rev_append acc bl
+  | _, [] -> List.rev_append acc al
+  | a::al, b::bl ->
+     incr perm;
+     let (c,a',b') = norm a b in
+     if ord c then merge2 order (a'::al) bl (b'::acc)
+     else merge2 order al (b'::bl) (a'::acc)
+
+(* Add a sorted list to a merge state *)
+let rec add_elts order (l,n) (m:'amerge_list) : 'a merge_list =
+  match m with
+  | [] -> [(l,n)]
+  | (l',n') :: m when l>=l'->
+     add_elts order (merge2 order l l' [], n+n') m
+  | _ -> (l,n)::m
+
+let rec sort order m =
+  match m with
+  | [] -> []
+  | [l,_] -> l
+  | (l,n)::(l',n')::m -> sort order ((merge2 order l l' [],n+n')::m)
+
+let merge_ll order ll =
+  sort order
+    (List.fold_left (fun m l -> add_elts order (l,List.length l) m) [] ll)
+
+(* End of merge sort *)
+
+(*let term_tag t =
+  match t with
+  | Bvar _ -> "Bvar"
+  | Vari _ -> "Vari"
+  | Type -> "TYPE"
+  | Kind -> "KIND"
+  | Symb _ -> "Symb"
+  | Prod _ -> "Prod"
+  | Abst _ -> "Abst"
+  | Appl _ -> "Appl"
+  | Meta _ -> "Meta"
+  | Patt _ -> "Patt"
+  | Plac _ -> "Plac"
+  | Wild -> "Wild"
+  | TRef _ -> "TRef"
+  | LLet _ -> "LLet"
+ *)
+let rec has_ac_tags tags t =
+  match t with
+  | Meta(m,_) when List.memq m tags -> true
+  | Meta(m, ts) ->
+      begin
+        match Timed.(!(m.meta_value)) with
+        | None    -> false
+        | Some(b) ->
+           has_ac_tags tags (msubst b ts) (* /!\ msubst removes tags? *)
+      end
+  | TRef(r) ->
+      begin
+        match Timed.(!r) with
+        | None    -> false
+        | Some(v) -> has_ac_tags tags v
+      end
+  | _ -> false
+
+let is_ac_whnf = has_ac_tags [ac_mv; full_ac_mv]
+let is_full_ac_whnf = has_ac_tags [full_ac_mv]
+
 (** {1 AC normalization} *)
 
-let rec merge2 norm ord al bl acc =
+(*let rec merge2 norm ord al bl acc =
   match al,bl with
   | [], _ -> List.rev_append acc bl
   | _, [] -> List.rev_append acc al
@@ -329,8 +369,8 @@ let rec merge_step norm ord ll acc =
   | [l] -> l::acc
   | l1::l2::ll ->
      incr ins; merge_step norm ord ll (merge2 norm ord l1 l2 []::acc)
-
-let rec is_sorted norm ord all =
+*)
+let rec _is_sorted norm ord all =
   match all with
   | [] | [_] -> true
   | al1::((a2::_)::_ as all) ->
@@ -338,25 +378,20 @@ let rec is_sorted norm ord all =
      | a1::_ ->
         (*log_whnf "MERGE CMP: %a >? %a" term a1 term a2;*)
         let (c,_,_) = norm a1 a2 in
-        if ord c then false else is_sorted norm ord all
+        if ord c then false else _is_sorted norm ord all
      | [] -> assert false)
   | _::[]::_ -> assert false
 
-let rec merge norm ord ll =
-  match ll with
-  | [] -> []
-  | [l] -> l
-  | _ -> merge norm ord (merge_step norm ord ll [])
 let merge norm ord al =
   let all = List.map (fun (wh,f,a) -> if wh then get_ac f a else [a]) al in
-  if is_sorted norm ord all then
+(*  if _is_sorted norm ord all then
     (log_whnf (Color.yel "MERGE: already sorted %a")
        (D.list (D.list term)) all;
      List.flatten all)
-  else
+  else*)
     (log_whnf (Color.yel "MERGING: %a") (D.list (D.list term)) all;
      incr_steps "AC"; (* FIX: *)
-     merge norm ord all)
+     merge_ll (norm,ord) all)
 
 
 let insert norm ord t =
