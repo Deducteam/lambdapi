@@ -33,8 +33,10 @@ clone() {
         git clone --quiet "$url" "$dir"
         echo "$name cloned to $dir."
     fi
+    # In case the repo has been cloned but not all commits are there (for picking a particular version)
     if [[ "$(git -C "$dir" rev-parse --is-shallow-repository)" == true ]]; then
         git -C "$dir" fetch --quiet --unshallow --tags origin
+    # Otherwise, just fetch the tags
     else
         git -C "$dir" fetch --quiet --tags origin
     fi
@@ -45,14 +47,18 @@ commit_of() {
     local version=$2
     local dir="$ELPA/$name"
     if [[ "$version" == 0 ]]; then
+        # if version = 0, use the last commit in the master/main branch
         git -C "$dir" rev-parse --verify --quiet "origin/HEAD^{commit}"
     elif [[ "$version" =~ ^[0-9]{8}\.[0-9]{4}$ ]]; then
+        # if version is a date, use the last commit before this date.
+        # Make sure the has the exact format : MMDDYY.hhmm
         local limit
         limit=$(printf '%s-%s-%s %s:%s:59 +0000' \
             "${version:0:4}" "${version:4:2}" "${version:6:2}" \
             "${version:9:2}" "${version:11:2}")
         git -C "$dir" rev-list -1 --before="$limit" origin/HEAD
     else
+        # Otherwise, the version parameter is a tag
         git -C "$dir" rev-parse --verify --quiet "$version^{commit}"
     fi
 }
@@ -72,8 +78,8 @@ branch() {
         --date=format-local:%Y%m%d.%H%M)
 
     if [[ "$version" =~ ^[0-9]{8}\.[0-9]{4}$ && "$version" != "$pkg_version" ]]; then
-        echo "note: $name: pas de commit exactement à $version," \
-             "utilisation de $pkg_version" >&2
+        echo "note: $name: No commit found at date $version," \
+             "will use $pkg_version instead" >&2
     fi
 
     printf '(define-package "%s" "%s")\n' "$name" "$pkg_version" \
@@ -92,7 +98,7 @@ checkout() {
 
 # ---- installation ----
 
-echo "Create $ELPA ..."
+echo "Create $ELPA folder ..."
 mkdir -p "$ELPA"
 
 echo "Installing refactor, a dependency of Eglot, from ELPA..."
