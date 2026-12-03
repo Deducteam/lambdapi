@@ -4,6 +4,7 @@ open Lplib open Extra
 open Common open Error open Debug
 open Term
 open Print
+let term = Ac.term
 
 (** The head-structure of a term t is:
 - λx:_,h if t=λx:a,u and h is the head-structure of u
@@ -230,13 +231,16 @@ let deep_log info f x =
 let rec whnf : Ac.cfg -> config -> term -> term = fun ac cfg t ->
   let n = Stdlib.(!steps) in
   let u, stk = whnf_stk ac cfg t [] in
-  if Stdlib.(!steps) <> n then add_args u stk else unfold t
+  let t' =
+    if Stdlib.(!steps) <> n then add_args u stk else unfold t in
+  if Ac.is_ac_whnf t then Ac.tag_full_ac t' else t'
 
 (** [whnf_stk cfg t stk] computes a whnf of [add_args t stk] wrt
     configuration [c]. *)
 and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack = fun ac cfg t stk ->
   if Logger.log_enabled () then
     log_whnf "%awhnf_stk%a %a %a" D.depth !depth Ac.cfg ac term t (D.list term) stk;
+  if Ac.is_full_ac_whnf t then t,stk else
   let n = Stdlib.(!steps) in
   let t =
     if Ac.is_ac_whnf t then

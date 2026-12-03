@@ -6,6 +6,7 @@ open Term
 val logger : Logger.logger_pp ref
 val log_ac : 'a outfmt -> 'a
 val set_steps : int ref -> unit
+val term : term pp
 
 (** Counters *)
 val shr : int ref
@@ -16,8 +17,11 @@ type cfg
 val ac_dflt : cfg
 val cfg : cfg pp
 
+
 val is_ac : sym -> bool
 val is_ac_whnf : term -> bool
+val is_full_ac_whnf : term -> bool
+val tag_full_ac : term -> term
 val is_current_ac_sym : cfg -> sym -> bool
 
 val eq_modulo : bool -> (term -> term) -> term eq

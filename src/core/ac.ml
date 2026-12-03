@@ -78,6 +78,14 @@ let get2_args_or_ac t1 t2 ~ac ~nonac =
      
 
 
+let full_ac_mv =
+  { meta_key   = -2
+  ; meta_type  = Timed.ref mk_Kind
+  ; meta_arity = 1
+  ; meta_value = let x = new_var "full_ac" in Timed.ref (Some(bind_mvar [|x|] (mk_Vari x))) }
+
+let tag_full_ac t = incr tag; mk_Meta(full_ac_mv,[|t|])
+
 let ac_mv =
   { meta_key   = -1
   ; meta_type  = Timed.ref mk_Kind
@@ -103,22 +111,25 @@ let tag_ac t = incr tag; mk_Meta(ac_mv,[|t|])
   | TRef _ -> "TRef"
   | LLet _ -> "LLet"
  *)
-let rec is_ac_whnf t =
+let rec has_ac_tags tags t =
   match t with
-  | Meta(m,_) when m == ac_mv -> true
+  | Meta(m,_) when List.memq m tags -> true
   | Meta(m, ts) ->
       begin
         match Timed.(!(m.meta_value)) with
         | None    -> false
-        | Some(b) -> is_ac_whnf (msubst b ts)
+        | Some(b) -> has_ac_tags tags (msubst b ts) (* /!\ msubst removes tags? *)
       end
   | TRef(r) ->
       begin
         match Timed.(!r) with
         | None    -> false
-        | Some(v) -> is_ac_whnf v
+        | Some(v) -> has_ac_tags tags v
       end
   | _ -> false
+
+let is_ac_whnf = has_ac_tags [ac_mv; full_ac_mv]
+let is_full_ac_whnf = has_ac_tags [full_ac_mv]
 
 let term =
   let v = ac_mv.meta_value in
