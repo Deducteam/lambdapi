@@ -403,9 +403,18 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             | T_all_hyps, [t] -> ps, mk(P_tac_all_hyps(p_term t))
             | T_all_hyps, _ -> assert false
             | T_apply, [s;_;_;t] ->
-                let s = String.trim (string_of_term pos s) in
-                let n = try Some (int_of_string s) with Failure _ -> None in
-                ps, mk(P_tac_apply(n, p_term t))
+                let s = string_of_term pos s in
+                if s = "" then ps, mk(P_tac_apply(None, p_term t))
+                else
+                  let n =
+                    try int_of_string s
+                    with Failure _ ->
+                      fatal pos "apply tactic with a non-integer argument."
+                  in
+                  if n < 0 then
+                    fatal pos "apply tactic with a negative argument."
+                  else
+                    ps, mk(P_tac_apply(Some n, p_term t))
             | T_apply, _ -> assert false
             | T_assume, [prefix;_;_;Abst(_, t)] ->
               begin
@@ -568,7 +577,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
       (* Compute the product arity of the type of [t]. *)
       let n =
         match n with
-        | Some v -> v
+        | Some n -> n
         | None ->
             let c = Env.to_ctxt env in
             let p = new_problem () in
