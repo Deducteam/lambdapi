@@ -487,6 +487,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             fatal pos "Unhandled tactic expression: %a." term t
         end
       | _ -> fatal pos "Unhandled tactic expression: %a." term t
+
   and handle ps ({elt;pos} as tac) =
   if Logger.log_enabled() then log "%a" Pretty.tactic tac;
   match ps.proof_goals with
