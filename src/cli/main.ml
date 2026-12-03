@@ -466,7 +466,7 @@ let cmd_depend =
   fun args ->
     Parsing.Package.set_root_path ".";
     match parse_options c.options args with
-    | [] -> Lplib.Extra.iter_files Tool.Depend.print_deps "."
+    | [] -> Lplib.Extra.iter_lp_dk_files Tool.Depend.print_deps "."
     | files -> List.iter Tool.Depend.print_deps files
 
 (*-------------------------------------------------------------------------*)
@@ -837,17 +837,22 @@ let cmd_install =
       run_command !dry_run ("mkdir -p "^dest_dir);
       run_command !dry_run
         ("cp -p -f "^Parsing.Package.pkg_file^" "^dest_dir);
-      Lplib.Extra.iter_files install_src_and_obj "."
-    | files ->
+      Lplib.Extra.iter_lp_dk_files install_src_and_obj "."
+    | f::files ->
+      Parsing.Package.set_root_path (Filename.dirname f);
       let install f =
         let dest =
-          Parsing.Package.set_root_path (Filename.dirname f);
-          Common.Library.install_path f
+          if Filename.basename f = Parsing.Package.pkg_file then
+            Filename.concat (Common.Library.get_lib_root())
+              Parsing.Package.pkg_file
+          else Common.Library.install_path f
         in
-        run_command !dry_run ("mkdir -p "^Filename.dirname dest);
-        run_command !dry_run ("cp -p -f "^Filename.quote f^" "^dest)
+        run_command !dry_run
+          ("mkdir -p "^Filename.quote(Filename.dirname dest));
+        run_command !dry_run
+          ("cp -p -f "^Filename.quote f^" "^Filename.quote dest)
       in
-      List.iter install files
+      install f; List.iter install files
 
 (*-------------------------------------------------------------------------*)
 (** lsp command *)
