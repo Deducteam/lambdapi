@@ -795,7 +795,8 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
       let etal a = mk_Appl(mk_Appl(mk_Symb sym_eta,l),a) in
       let p = new_problem() in
       let m = LibMeta.fresh p (Env.to_prod env ul) (List.length env) in
-      let etalm = etal (mk_Meta(m,Env.to_terms env)) in
+      let lm = mk_Meta(m,Env.to_terms env) in
+      let etalm = etal lm in
       if Logger.log_enabled() then log "WITH_GOAL %a" term etalm;
       let c = (ctxt g, etalm, gt.goal_type) in
       p := {!p with to_solve = c::!p.to_solve};
@@ -803,7 +804,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
       then fatal pos "Cannot unify (%a) with (%a)"
              term etalm term gt.goal_type;
       let t = scope t in
-      let t = mk_Appl(mk_Appl (t, l),etalm) in
+      let t = mk_Appl(t,lm) in
       let ps,t = p_tactic ps g env pos t in
       handle ps t
   | P_tac_try t ->
