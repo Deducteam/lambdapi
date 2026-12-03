@@ -150,7 +150,7 @@ let of_sign : Sign.t -> sig_state = fun signature ->
     ; builtins = StrMap.empty
     ; active_tc = SymSet.empty
     ; tc_solver_prog = None
-    ; add_tc_instance = (fun _ -> assert false)
+    ; add_tc_instance = (fun _ _ _ _ -> assert false)
     ; open_paths = Path.Set.empty }
   in
   open_sign None (open_sign None ss Ghost.sign) signature
