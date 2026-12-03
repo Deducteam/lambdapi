@@ -7,9 +7,9 @@ constant symbol P: τ T → Prop;
 sequential symbol prove: Prop → Tactic;
 rule prove (@∀ $T $P) ↪ #assume "x" (λ (x: τ $T), prove ($P x))
 with prove ($P ⇒ $Q) ↪ #assume "h" (λ (h: π $P), prove $Q)
-with prove _ ↪ #print "" & #assumption;
+with prove _ ↪ #assumption;
 
 symbol test : Π x:τ T,  π (P x) → π (P x) ≔
 begin
-  eval (#with_goal [prop] (λ g: U prop, #set "g1" [prop] g & #print "" & prove g));
+  eval (#with_goal [prop] (λ g: U prop, #set "g1" [prop] g & prove g));
 end;
