@@ -422,7 +422,7 @@ and msubst : mbinder -> term array -> term = fun (bi,tm,env) vs ->
        in the closure environment *)
     | Abst(a,(n,u,e)) -> Abst(msubst a, (n, u, Array.map msubst e))
     | Prod(a,(n,u,e)) -> Prod(msubst a, (n, u, Array.map msubst e))
-    | LLet(a,t,(n,u,e)) -> 
+    | LLet(a,t,(n,u,e)) ->
         LLet(msubst a, msubst t, (n, u, Array.map msubst e))
     | Meta(m,ts) -> Meta(m, Array.map msubst ts)
     | Patt(j,n,ts) -> Patt(j,n, Array.map msubst ts)
