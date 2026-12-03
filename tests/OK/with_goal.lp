@@ -11,6 +11,5 @@ with prove _ ↪ #print "" & #assumption;
 
 symbol test : Π x:τ T,  π (P x) → π (P x) ≔
 begin
-debug +tu;
-  eval (#with_goal [prop] (λ (g: U prop), #set "g1" [prop] g & #print "" & prove g));
+  eval (#with_goal [prop] (λ g: U prop, #set "g1" [prop] g & #print "" & prove g));
 end;
