@@ -1,5 +1,6 @@
 require open tests.OK.boolean;
 require open tests.OK.natural;
+require open tests.OK.String; // for apply
 
 // Type of data type.
 
