@@ -316,8 +316,8 @@ let get_node_at_pos doc line pos =
    [nodes] — exactly when completion and hover need its proof
    context. [good_nodes] equals [nodes] whenever the text parses, so
    the fallback only ever serves stale data while the text is broken;
-   edits happen within a line, so its line-based positions stay valid
-   until the next clean parse. *)
+   edits typically stay within a line, so line positions are usually
+   still valid; this is a heuristic, not guaranteed *)
 let get_context_node doc line pos =
   match get_node_at_pos doc line pos with
   | Some n -> Some n
@@ -363,14 +363,13 @@ let token_at_pos (doc : Lp_doc.t) line col : string option =
       while !e + 1 < ncp && not (is_delim (!e + 1)) do incr e done;
       Some (String.sub str offs.(!s) (offs.(!e + 1) - offs.(!s)))
 
-(* [begin_pos_of doc n] is the position (1-based line, code point
-   column) of the [begin] keyword of [n]'s command in [doc]'s current
-   text, if any. [begin] is a reserved word, so the first
-   word-delimited occurrence within the command's span opens the
-   proof script. *)
-let begin_pos_of (doc : Lp_doc.t) (n : Lp_doc.doc_node)
+(* [begin_pos_of doc node] is the position (1-based line, code point
+   column) of the [begin] keyword of [node]'s command in [doc]'s current
+   text, if any. [begin] is a reserved word, so the first word-delimited
+   occurrence within the command's span opens the proof script. *)
+let begin_pos_of (doc : Lp_doc.t) (node : Lp_doc.doc_node)
   : (int * int) option =
-  match Pure.Command.get_pos n.Lp_doc.cmd with
+  match Pure.Command.get_pos node.Lp_doc.cmd with
   | None -> None
   | Some Pos.{start_line; end_line; _} ->
     let lines = String.split_on_char '\n' doc.Lp_doc.text in
@@ -380,12 +379,12 @@ let begin_pos_of (doc : Lp_doc.t) (n : Lp_doc.doc_node)
       | ';' | ',' | '"' | '.' | ':' | '@' -> true
       | _ -> false
     in
-    let find_in_line l =
+    let find_begin_in_line l =
       match List.nth_opt lines (l - 1) with
       | None -> None
       | Some str ->
         let len = String.length str in
-        let rec search i =
+        let rec begin_codepoint_offset i =
           if i + 5 > len then None
           else if String.sub str i 5 = "begin"
                && (i = 0 || delim str.[i - 1])
@@ -396,22 +395,20 @@ let begin_pos_of (doc : Lp_doc.t) (n : Lp_doc.doc_node)
             let offs = codepoint_offsets str in
             let rec cp j = if offs.(j) = i then j else cp (j + 1) in
             Some (l, cp 0)
-          else search (i + 1)
+          else begin_codepoint_offset (i + 1)
         in
-        search 0
+        begin_codepoint_offset 0
     in
     let rec scan l =
       if l > end_line then None
-      else match find_in_line l with
+      else match find_begin_in_line l with
         | Some p -> Some p
         | None -> scan (l + 1)
     in
     scan start_line
 
 (* True iff the cursor is inside the proof script of the command at
-   the cursor. Carrying a proof ([p_sym_prf]) is not enough: the
-   command's span also covers the statement (name, type), which is
-   not a proof position — require the cursor to be at or after the
+   the cursor. Checks that the cursor is indeed at or after the
    [begin] keyword. *)
 let in_proof_at (doc : Lp_doc.t) line character : bool =
   match get_context_node doc line character with
@@ -424,356 +421,599 @@ let in_proof_at (doc : Lp_doc.t) line character : bool =
      | _ -> false)
   | None -> false
 
-(** Tactic keywords offered as completions inside a proof and
-    documented on hover. Each entry is [(name, detail, doc, snippet)]:
-    [detail] is a one-line summary shown next to the completion label,
-    [doc] the fuller documentation (sourced from [doc/tactics.rst],
+(** Tactic keywords offered as completions inside a proof and documented
+    on hover. Each entry has a name, a one-line [detail], full
+    [documentation], and a TextMate-style [snippet]. [detail] is a
+    one-line summary shown next to the completion label; [documentation]
+    is the fuller text (sourced from [doc/tactics.rst],
     [doc/tacticals.rst] and [doc/equality.rst]) shown in the completion
-    docs panel and on hover, and [snippet] a TextMate-style template
-    used when the client advertises [snippetSupport] (otherwise the
-    label is inserted verbatim). Covers every tactic documented in
-    those files — enforced by the test suite, which extracts the
-    documented names and checks them against this list. Queries,
-    which double as tactics ([P_tac_query]), live in
-    [query_completions]. [P_tac_and] is deliberately absent: it has
-    no concrete syntax (only built internally by [eval]). *)
-let tactic_completions : (string * string * string * string) list = [
-  "admit", "discharge goal as axiom",
-  "Adds new symbols (axioms) to the environment proving the focused goal.",
-  "admit";
+    docs panel and on hover. [snippet] is used when the client advertises
+    [snippetSupport]; otherwise, the label is inserted verbatim. The
+    test suite checks that the list covers every tactic documented in
+    those files. Queries, which double as tactics ([P_tac_query]), live
+    in [query_completions]. [P_tac_and] is deliberately absent because
+    it has no concrete syntax (it is built internally by [eval]). *)
+type completion_entry = {
+  name : string;
+  detail : string;
+  documentation : string;
+  snippet : string;
+} [@@warning "-69"]
 
-  "all_hyps", "apply a term to every hypothesis",
-  "`all_hyps t` (with `t : Π p, Prf p → T`) applies `t _ xₙ`, …, \
+let tactic_completions : completion_entry list = [
+  { name = "admit"
+  ; detail = "discharge goal as axiom"
+  ; documentation =
+    "Adds new symbols (axioms) to the environment proving the focused goal."
+  ; snippet =
+    "admit"
+  };
+
+  { name = "all_hyps"
+  ; detail = "apply a term to every hypothesis"
+  ; documentation =
+    "`all_hyps t` (with `t : Π p, Prf p → T`) applies `t _ xₙ`, …, \
    `t _ x₁` on the hypotheses `x₁ … xₙ`, ignoring failing calls; \
-   fails if every call failed.",
-  "all_hyps ${1:term}";
+   fails if every call failed."
+  ; snippet =
+    "all_hyps ${1:term}"
+  };
 
-  "apply", "apply a term to the goal",
-  "`apply t` refines the current goal with `t _ … _`, generating one \
-   subgoal for each argument that cannot be inferred.",
-  "apply ${1:term}";
+  { name = "apply"
+  ; detail = "apply a term to the goal"
+  ; documentation =
+    "`apply t` refines the current goal with `t _ … _`, generating one \
+   subgoal for each argument that cannot be inferred."
+  ; snippet =
+    "apply ${1:term}"
+  };
 
-  "assume", "introduce hypotheses",
-  "If the focused goal is of the form `Π x₁ … xₙ, T`, then \
+  { name = "assume"
+  ; detail = "introduce hypotheses"
+  ; documentation =
+    "If the focused goal is of the form `Π x₁ … xₙ, T`, then \
    `assume h₁ … hₙ` replaces it by `T` with each `xᵢ` replaced by \
-   `hᵢ`.",
-  "assume ${1:h}";
+   `hᵢ`."
+  ; snippet =
+    "assume ${1:h}"
+  };
 
-  "assumption", "close goal by a hypothesis",
-  "Proves the current goal if it is (an instance of) a hypothesis.",
-  "assumption";
+  { name = "assumption"
+  ; detail = "close goal by a hypothesis"
+  ; documentation =
+    "Proves the current goal if it is (an instance of) a hypothesis."
+  ; snippet =
+    "assumption"
+  };
 
-  "change", "change the goal type",
-  "`change t` replaces the current goal `u` by `t`, provided \
-   `t ≡ u`.",
-  "change ${1:type}";
+  { name = "change"
+  ; detail = "change the goal type"
+  ; documentation =
+    "`change t` replaces the current goal `u` by `t`, provided \
+   `t ≡ u`."
+  ; snippet =
+    "change ${1:type}"
+  };
 
-  "eval", "interpret a term as a tactic",
-  "`eval t` normalizes the term `t` and interprets the result as a \
-   tactic expression built from the tactic builtins.",
-  "eval ${1:term}";
+  { name = "eval"
+  ; detail = "interpret a term as a tactic"
+  ; documentation =
+    "`eval t` normalizes the term `t` and interprets the result as a \
+   tactic expression built from the tactic builtins."
+  ; snippet =
+    "eval ${1:term}"
+  };
 
-  "fail", "always fail",
-  "Always fails. Useful to stop at a particular point while \
-   developing a proof.",
-  "fail";
+  { name = "fail"
+  ; detail = "always fail"
+  ; documentation =
+    "Always fails. Useful to stop at a particular point while \
+   developing a proof."
+  ; snippet =
+    "fail"
+  };
 
-  "first_hyp", "apply a term to hypotheses until one succeeds",
-  "`first_hyp t` (with `t : Π p, Prf p → T`) applies `t _ xₙ` on the \
+  { name = "first_hyp"
+  ; detail = "apply a term to hypotheses until one succeeds"
+  ; documentation =
+    "`first_hyp t` (with `t : Π p, Prf p → T`) applies `t _ xₙ` on the \
    last hypothesis; if the goal is not solved, tries the next \
-   hypothesis, and so on, failing if none succeeds.",
-  "first_hyp ${1:term}";
+   hypothesis, and so on, failing if none succeeds."
+  ; snippet =
+    "first_hyp ${1:term}"
+  };
 
-  "focus", "move goal n to the front",
-  "`focus n` moves the n-th goal (`n ≥ 2`) to position 1.",
-  "focus ${1:n}";
+  { name = "focus"
+  ; detail = "move goal n to the front"
+  ; documentation =
+    "`focus n` moves the n-th goal (`n ≥ 2`) to position 1."
+  ; snippet =
+    "focus ${1:n}"
+  };
 
-  "generalize", "generalize a variable",
-  "If the focused goal is `x₁:A₁, …, y₁:B₁, …, yₚ:Bₚ ⊢ U`, then \
+  { name = "generalize"
+  ; detail = "generalize a variable"
+  ; documentation =
+    "If the focused goal is `x₁:A₁, …, y₁:B₁, …, yₚ:Bₚ ⊢ U`, then \
    `generalize y₁` transforms it into \
-   `x₁:A₁, … ⊢ Π y₁:B₁, …, Π yₚ:Bₚ, U`.",
-  "generalize ${1:x}";
+   `x₁:A₁, … ⊢ Π y₁:B₁, …, Π yₚ:Bₚ, U`."
+  ; snippet =
+    "generalize ${1:x}"
+  };
 
-  "have", "introduce an intermediate lemma",
-  "`have x: t` generates a new goal for `t`, then lets you prove the \
-   focused goal with the additional hypothesis `x: t`.",
-  "have ${1:h}: ${2:type}";
+  { name = "have"
+  ; detail = "introduce an intermediate lemma"
+  ; documentation =
+    "`have x: t` generates a new goal for `t`, then lets you prove the \
+   focused goal with the additional hypothesis `x: t`."
+  ; snippet =
+    "have ${1:h}: ${2:type}"
+  };
 
-  "induction", "structural induction",
-  "If the focused goal is of the form `Π x:I, …` with `I` an \
+  { name = "induction"
+  ; detail = "structural induction"
+  ; documentation =
+    "If the focused goal is of the form `Π x:I, …` with `I` an \
    inductive type, refines it by applying the induction principle \
-   of `I`.",
-  "induction";
+   of `I`."
+  ; snippet =
+    "induction"
+  };
 
-  "orelse", "try a tactic, else another",
-  "`orelse t₁ t₂` applies `t₁`; if `t₁` fails, applies `t₂`.",
-  "orelse ${1:tac1} ${2:tac2}";
+  { name = "orelse"
+  ; detail = "try a tactic, else another"
+  ; documentation =
+    "`orelse t₁ t₂` applies `t₁`; if `t₁` fails, applies `t₂`."
+  ; snippet =
+    "orelse ${1:tac1} ${2:tac2}"
+  };
 
-  "refine", "provide a partial proof term",
-  "`refine t` instantiates the focused goal by `t`, which may \
+  { name = "refine"
+  ; detail = "provide a partial proof term"
+  ; documentation =
+    "`refine t` instantiates the focused goal by `t`, which may \
    contain underscores `_` and metavariable names `?n`; \
-   metavariables that cannot be solved become new goals.",
-  "refine ${1:term}";
+   metavariables that cannot be solved become new goals."
+  ; snippet =
+    "refine ${1:term}"
+  };
 
-  "reflexivity", "close goal by reflexivity",
-  "Solves a goal of the form `Π x₁, …, Π xₙ, P (t = u)` when \
-   `t ≡ u`.",
-  "reflexivity";
+  { name = "reflexivity"
+  ; detail = "close goal by reflexivity"
+  ; documentation =
+    "Solves a goal of the form `Π x₁, …, Π xₙ, P (t = u)` when \
+   `t ≡ u`."
+  ; snippet =
+    "reflexivity"
+  };
 
-  "remove", "remove a hypothesis",
-  "`remove h₁ … hₙ` erases the hypotheses `h₁ … hₙ` from the \
+  { name = "remove"
+  ; detail = "remove a hypothesis"
+  ; documentation =
+    "`remove h₁ … hₙ` erases the hypotheses `h₁ … hₙ` from the \
    context; the goal and the remaining hypotheses must not depend on \
-   them.",
-  "remove ${1:h}";
+   them."
+  ; snippet =
+    "remove ${1:h}"
+  };
 
-  "repeat", "repeat a tactic",
-  "`repeat t` applies `t` on the first goal until the number of \
-   goals decreases.",
-  "repeat ${1:tac}";
+  { name = "repeat"
+  ; detail = "repeat a tactic"
+  ; documentation =
+    "`repeat t` applies `t` on the first goal until the number of \
+   goals decreases."
+  ; snippet =
+    "repeat ${1:tac}"
+  };
 
-  "rewrite", "rewrite using an equation",
-  "`rewrite t` rewrites the goal with an equation \
+  { name = "rewrite"
+  ; detail = "rewrite using an equation"
+  ; documentation =
+    "`rewrite t` rewrites the goal with an equation \
    `t : Π x₁ … xₙ, P (l = r)` from left to right; prefix with `left` \
    to rewrite right to left; an optional pattern restricts the \
-   rewritten occurrences.",
-  "rewrite ${1:eq}";
+   rewritten occurrences."
+  ; snippet =
+    "rewrite ${1:eq}"
+  };
 
-  "set", "define a local abbreviation",
-  "`set x \xe2\x89\x94 t` extends the current context with \
-   `x \xe2\x89\x94 t`.",
-  "set ${1:x} \xe2\x89\x94 ${2:term}";
+  { name = "set"
+  ; detail = "define a local abbreviation"
+  ; documentation =
+    "`set x \xe2\x89\x94 t` extends the current context with \
+   `x \xe2\x89\x94 t`."
+  ; snippet =
+    "set ${1:x} \xe2\x89\x94 ${2:term}"
+  };
 
-  "simplify", "simplify the goal",
-  "Normalizes the focused goal with respect to β-reduction and \
+  { name = "simplify"
+  ; detail = "simplify the goal"
+  ; documentation =
+    "Normalizes the focused goal with respect to β-reduction and \
    rewriting rules; `simplify rule off` uses β-reduction only; \
-   `simplify f` unfolds the definition of `f` or applies its rules.",
-  "simplify";
+   `simplify f` unfolds the definition of `f` or applies its rules."
+  ; snippet =
+    "simplify"
+  };
 
-  "solve", "simplify unification goals",
-  "Simplifies unification goals as much as possible.",
-  "solve";
+  { name = "solve"
+  ; detail = "simplify unification goals"
+  ; documentation =
+    "Simplifies unification goals as much as possible."
+  ; snippet =
+    "solve"
+  };
 
-  "symmetry", "swap sides of an equation",
-  "Replaces a goal of the form `P (t = u)` by `P (u = t)`.",
-  "symmetry";
+  { name = "symmetry"
+  ; detail = "swap sides of an equation"
+  ; documentation =
+    "Replaces a goal of the form `P (t = u)` by `P (u = t)`."
+  ; snippet =
+    "symmetry"
+  };
 
-  "try", "try a tactic; never fails",
-  "`try t` applies `t`; if `t` fails, the goal is left unchanged.",
-  "try ${1:tac}";
+  { name = "try"
+  ; detail = "try a tactic; never fails"
+  ; documentation =
+    "`try t` applies `t`; if `t` fails, the goal is left unchanged."
+  ; snippet =
+    "try ${1:tac}"
+  };
 
-  "why3", "dispatch to an external prover",
-  "Calls an external prover through the Why3 platform to solve the \
+  { name = "why3"
+  ; detail = "dispatch to an external prover"
+  ; documentation =
+    "Calls an external prover through the Why3 platform to solve the \
    current goal; `why3 \"prover\"` selects a specific prover (default \
-   Alt-Ergo, or the one set with the `prover` command).",
-  "why3";
+   Alt-Ergo, or the one set with the `prover` command)."
+  ; snippet =
+    "why3"
+  };
 ]
 
 (** Documentation of a tactic keyword, if [name] is one. *)
 let tactic_doc (name : string) : string option =
   List.find_map
-    (fun (tn, _, doc, _) -> if tn = name then Some doc else None)
+    (fun entry ->
+       if entry.name = name then Some entry.documentation else None)
     tactic_completions
 
 (** Command keywords and symbol modifiers: offered as completions
     where the grammar accepts them (anywhere outside proofs when the
     prefix does not parse) and documented on hover anywhere in a
-    document. Same [(name, detail, doc, snippet)] entries as
+    document. Same named fields as
     [tactic_completions]; docs sourced from [doc/commands.rst]. *)
-let keyword_completions : (string * string * string * string) list = [
-  "symbol", "declare or define a symbol",
-  "Declares or defines a symbol. Syntax: \
+let keyword_completions : completion_entry list = [
+  { name = "symbol"
+  ; detail = "declare or define a symbol"
+  ; documentation =
+    "Declares or defines a symbol. Syntax: \
    `modifiers symbol id params [: type] [≔ [term]] [begin proof end] \
    ;`. Without `≔` it is a declaration (axiom); with `≔` a \
-   definition or theorem.",
-  "symbol ${1:id} : ${2:type};";
+   definition or theorem."
+  ; snippet =
+    "symbol ${1:id} : ${2:type};"
+  };
 
-  "inductive", "define an inductive type",
-  "Defines inductive types with their constructors, and generates \
+  { name = "inductive"
+  ; detail = "define an inductive type"
+  ; documentation =
+    "Defines inductive types with their constructors, and generates \
    their induction principles `ind_<name>` and rules (requires the \
    `Prop` and `P` builtins). Mutually defined types are linked with \
-   `with`.",
-  "inductive ${1:id} : ${2:type} \xe2\x89\x94\n| ${3:c} : $1;";
+   `with`."
+  ; snippet =
+    "inductive ${1:id} : ${2:type} \xe2\x89\x94\n| ${3:c} : $1;"
+  };
 
-  "rule", "declare a rewriting rule",
-  "Declares rewriting rules for definable symbols, e.g. \
+  { name = "rule"
+  ; detail = "declare a rewriting rule"
+  ; documentation =
+    "Declares rewriting rules for definable symbols, e.g. \
    `rule add zero $n ↪ $n;`. `$`-prefixed identifiers are pattern \
    variables. Rules should form a confluent and terminating system; \
-   chain several with `with`.",
-  "rule ${1:lhs} \xe2\x86\xaa ${2:rhs};";
+   chain several with `with`."
+  ; snippet =
+    "rule ${1:lhs} \xe2\x86\xaa ${2:rhs};"
+  };
 
-  "with", "chain rules or inductive types",
-  "Chains additional rewriting rules (`rule … with …`) or links \
-   mutually defined inductive types.",
-  "with ${1:lhs} \xe2\x86\xaa ${2:rhs}";
+  { name = "with"
+  ; detail = "chain rules or inductive types"
+  ; documentation =
+    "Chains additional rewriting rules (`rule … with …`) or links \
+   mutually defined inductive types."
+  ; snippet =
+    "with ${1:lhs} \xe2\x86\xaa ${2:rhs}"
+  };
 
-  "require", "import modules",
-  "Imports the non-private symbols, rules and builtins of other \
+  { name = "require"
+  ; detail = "import modules"
+  ; documentation =
+    "Imports the non-private symbols, rules and builtins of other \
    modules, usable qualified (`Stdlib.Bool.true`); `require open` \
    also puts them in scope; `require … as …` gives the module an \
-   alias.",
-  (* [open], [private] and module paths complete after the keyword,
+   alias."
+  ; snippet =
+    (* [open], [private] and module paths complete after the keyword,
      so the snippet presumes none of the alternatives. *)
-  "require $0;";
+    "require $0;"
+  };
 
-  "open", "bring module symbols into scope",
-  "Puts into scope the symbols of previously required modules. \
-   Non-private `open`s are transitively inherited.",
-  "open $0;";
+  { name = "open"
+  ; detail = "bring module symbols into scope"
+  ; documentation =
+    "Puts into scope the symbols of previously required modules. \
+   Non-private `open`s are transitively inherited."
+  ; snippet =
+    "open $0;"
+  };
 
-  "builtin", "map a builtin name to a symbol",
-  "Maps an internal string literal to a user symbol, e.g. \
+  { name = "builtin"
+  ; detail = "map a builtin name to a symbol"
+  ; documentation =
+    "Maps an internal string literal to a user symbol, e.g. \
    `builtin \"P\" ≔ …;` — required by some commands, tactics and \
-   notations.",
-  "builtin \"${1:name}\" \xe2\x89\x94 ${2:id};";
+   notations."
+  ; snippet =
+    "builtin \"${1:name}\" \xe2\x89\x94 ${2:id};"
+  };
 
-  "notation", "set a symbol's notation",
-  "Sets the notation of a symbol: `infix`/`prefix`/`postfix` with an \
-   optional priority, or `quantifier`.",
-  (* The notation kind is completed contextually after the id, so
+  { name = "notation"
+  ; detail = "set a symbol's notation"
+  ; documentation =
+    "Sets the notation of a symbol: `infix`/`prefix`/`postfix` with an \
+   optional priority, or `quantifier`."
+  ; snippet =
+    (* The notation kind is completed contextually after the id, so
      the snippet does not presume one. *)
-  "notation ${1:id} $0";
+    "notation ${1:id} $0"
+  };
 
-  "opaque", "never unfold the definition",
-  "The symbol is never reduced to its definition (typical for \
+  { name = "opaque"
+  ; detail = "never unfold the definition"
+  ; documentation =
+    "The symbol is never reduced to its definition (typical for \
    theorems). As a command, `opaque x;` makes a previously defined \
-   symbol opaque.",
-  "opaque";
+   symbol opaque."
+  ; snippet =
+    "opaque"
+  };
 
-  "unif_rule", "declare a unification rule",
-  "Declares a unification rule `t ≡ u ↪ [t₁ ≡ u₁; …]`, tried by the \
+  { name = "unif_rule"
+  ; detail = "declare a unification rule"
+  ; documentation =
+    "Declares a unification rule `t ≡ u ↪ [t₁ ≡ u₁; …]`, tried by the \
    unification engine when a problem cannot be solved by the default \
-   algorithm.",
-  "unif_rule";
+   algorithm."
+  ; snippet =
+    "unif_rule"
+  };
 
-  "coerce_rule", "declare a coercion rule",
-  "Declares a coercion rule, used to automatically insert coercions \
-   between types.",
-  "coerce_rule";
+  { name = "coerce_rule"
+  ; detail = "declare a coercion rule"
+  ; documentation =
+    "Declares a coercion rule, used to automatically insert coercions \
+   between types."
+  ; snippet =
+    "coerce_rule"
+  };
 
-  "begin", "start a proof script",
-  "Starts a proof script solving the pending goals with tactics; \
-   close it with `end`, `admitted` or `abort`.",
-  "begin\n  $0\nend;";
+  { name = "begin"
+  ; detail = "start a proof script"
+  ; documentation =
+    "Starts a proof script solving the pending goals with tactics; \
+   close it with `end`, `admitted` or `abort`."
+  ; snippet =
+    "begin\n  $0\nend;"
+  };
 
-  "constant", "modifier: no rules or definition",
-  "Property modifier: no rewriting rule or definition can ever be \
-   given to the symbol.",
-  "constant";
+  { name = "constant"
+  ; detail = "modifier: no rules or definition"
+  ; documentation =
+    "Property modifier: no rewriting rule or definition can ever be \
+   given to the symbol."
+  ; snippet =
+    "constant"
+  };
 
-  "injective", "modifier: may be considered injective",
-  "Property modifier: the symbol may be considered injective, i.e. \
+  { name = "injective"
+  ; detail = "modifier: may be considered injective"
+  ; documentation =
+    "Property modifier: the symbol may be considered injective, i.e. \
    if `f t₁ … tₙ ≡ f u₁ … uₙ` then `t₁ ≡ u₁`, …, `tₙ ≡ uₙ`. The \
-   verification is left to the user.",
-  "injective";
+   verification is left to the user."
+  ; snippet =
+    "injective"
+  };
 
-  "commutative", "modifier: add commutativity",
-  "Property modifier: adds the equation `f t u ≡ f u t` to the \
-   conversion.",
-  "commutative";
+  { name = "commutative"
+  ; detail = "modifier: add commutativity"
+  ; documentation =
+    "Property modifier: adds the equation `f t u ≡ f u t` to the \
+   conversion."
+  ; snippet =
+    "commutative"
+  };
 
-  "associative", "modifier: add associativity",
-  "Property modifier: adds the equation `f (f t u) v ≡ f t (f u v)` \
+  { name = "associative"
+  ; detail = "modifier: add associativity"
+  ; documentation =
+    "Property modifier: adds the equation `f (f t u) v ≡ f t (f u v)` \
    to the conversion (in conjunction with `commutative` only); \
-   `left`/`right` selects the canonical form.",
-  "associative";
+   `left`/`right` selects the canonical form."
+  ; snippet =
+    "associative"
+  };
 
-  "private", "modifier: not visible outside the module",
-  "Exposition modifier: the symbol cannot be used outside the module \
-   where it is defined.",
-  "private";
+  { name = "private"
+  ; detail = "modifier: not visible outside the module"
+  ; documentation =
+    "Exposition modifier: the symbol cannot be used outside the module \
+   where it is defined."
+  ; snippet =
+    "private"
+  };
 
-  "protected", "modifier: only rule LHS outside the module",
-  "Exposition modifier: outside its module, the symbol can only be \
-   used in the left-hand side of rewriting rules.",
-  "protected";
+  { name = "protected"
+  ; detail = "modifier: only rule LHS outside the module"
+  ; documentation =
+    "Exposition modifier: outside its module, the symbol can only be \
+   used in the left-hand side of rewriting rules."
+  ; snippet =
+    "protected"
+  };
 
-  "sequential", "modifier: try rules in declaration order",
-  "Matching strategy modifier: apply the symbol's rules in \
+  { name = "sequential"
+  ; detail = "modifier: try rules in declaration order"
+  ; documentation =
+    "Matching strategy modifier: apply the symbol's rules in \
    declaration order instead of the default order-independent \
-   strategy. Warning: this can break important properties.",
-  "sequential";
+   strategy. Warning: this can break important properties."
+  ; snippet =
+    "sequential"
+  };
 ]
 
 (** Proof-closing keywords, offered as completions inside proofs. *)
-let proof_end_completions : (string * string * string * string) list = [
-  "end", "close a finished proof",
-  "Ends a proof script once all goals are solved.",
-  "end;";
+let proof_end_completions : completion_entry list = [
+  { name = "end"
+  ; detail = "close a finished proof"
+  ; documentation =
+    "Ends a proof script once all goals are solved."
+  ; snippet =
+    "end;"
+  };
 
-  "admitted", "accept the remaining goals as axioms",
-  "Ends a proof accepting the remaining goals as axioms.",
-  "admitted;";
+  { name = "admitted"
+  ; detail = "accept the remaining goals as axioms"
+  ; documentation =
+    "Ends a proof accepting the remaining goals as axioms."
+  ; snippet =
+    "admitted;"
+  };
 
-  "abort", "abort the proof",
-  "Aborts the proof: the symbol is not added to the environment.",
-  "abort;";
+  { name = "abort"
+  ; detail = "abort the proof"
+  ; documentation =
+    "Aborts the proof: the symbol is not added to the environment."
+  ; snippet =
+    "abort;"
+  };
 ]
 
 (** Queries, valid both as commands and as tactics ([P_tac_query]):
     offered as completions in both contexts and documented on hover.
     Docs sourced from [doc/queries.rst]. *)
-let query_completions : (string * string * string * string) list = [
-  "assert", "check a typing or a conversion",
-  "`assert x₁ … xₙ ⊢ t : A;` checks that `t` has type `A`; \
+let query_completions : completion_entry list = [
+  { name = "assert"
+  ; detail = "check a typing or a conversion"
+  ; documentation =
+    "`assert x₁ … xₙ ⊢ t : A;` checks that `t` has type `A`; \
    `assert x₁ … xₙ ⊢ t ≡ u;` checks that `t` and `u` are \
-   convertible. Fails if the judgment does not hold.",
-  "assert \xe2\x8a\xa2 ${1:term} : ${2:type}";
+   convertible. Fails if the judgment does not hold."
+  ; snippet =
+    "assert \xe2\x8a\xa2 ${1:term} : ${2:type}"
+  };
 
-  "assertnot", "check that a typing or conversion fails",
-  "Like `assert`, but succeeds when the typing or conversion \
-   judgment does NOT hold.",
-  "assertnot \xe2\x8a\xa2 ${1:term} : ${2:type}";
+  { name = "assertnot"
+  ; detail = "check that a typing or conversion fails"
+  ; documentation =
+    "Like `assert`, but succeeds when the typing or conversion \
+   judgment does NOT hold."
+  ; snippet =
+    "assertnot \xe2\x8a\xa2 ${1:term} : ${2:type}"
+  };
 
-  "compute", "normalize a term",
-  "Computes the normal form of a term.",
-  "compute ${1:term}";
+  { name = "compute"
+  ; detail = "normalize a term"
+  ; documentation =
+    "Computes the normal form of a term."
+  ; snippet =
+    "compute ${1:term}"
+  };
 
-  "debug", "toggle debug flags",
-  "Activates (`+`) or deactivates (`-`) debug modes, each named by \
+  { name = "debug"
+  ; detail = "toggle debug flags"
+  ; documentation =
+    "Activates (`+`) or deactivates (`-`) debug modes, each named by \
    one character, e.g. `debug +ts;`. Without argument, lists the \
-   available flags.",
-  "debug +${1:flags}";
+   available flags."
+  ; snippet =
+    "debug +${1:flags}"
+  };
 
-  "flag", "set an option flag on/off",
-  "Sets a flag `on` or `off`, e.g. `flag \"print_implicits\" on;`. \
+  { name = "flag"
+  ; detail = "set an option flag on/off"
+  ; documentation =
+    "Sets a flag `on` or `off`, e.g. `flag \"print_implicits\" on;`. \
    Most flags modify printing; only `\"eta_equality\"` changes the \
-   rewrite engine. Without argument, lists the available flags.",
-  "flag \"${1:name}\" ${2:on}";
+   rewrite engine. Without argument, lists the available flags."
+  ; snippet =
+    "flag \"${1:name}\" ${2:on}"
+  };
 
-  "print", "print a symbol or the goals",
-  "With a symbol identifier, displays information (type, notation, \
+  { name = "print"
+  ; detail = "print a symbol or the goals"
+  ; documentation =
+    "With a symbol identifier, displays information (type, notation, \
    rules, …) about that symbol; with `unif_rule` or `coerce_rule`, \
-   the corresponding rules; without argument, the current goals.",
-  "print";
+   the corresponding rules; without argument, the current goals."
+  ; snippet =
+    "print"
+  };
 
-  "proofterm", "print the current proof term",
-  "Outputs the current proof term.",
-  "proofterm";
+  { name = "proofterm"
+  ; detail = "print the current proof term"
+  ; documentation =
+    "Outputs the current proof term."
+  ; snippet =
+    "proofterm"
+  };
 
-  "prover", "select the why3 prover",
-  "Changes the prover used by the `why3` tactic (default \
-   *Alt-Ergo*), e.g. `prover \"Eprover\";`.",
-  "prover \"${1:name}\"";
+  { name = "prover"
+  ; detail = "select the why3 prover"
+  ; documentation =
+    "Changes the prover used by the `why3` tactic (default \
+   *Alt-Ergo*), e.g. `prover \"Eprover\";`."
+  ; snippet =
+    "prover \"${1:name}\""
+  };
 
-  "prover_timeout", "set the why3 timeout",
-  "Changes the timeout (in seconds) of the `why3` tactic; initially \
-   2s.",
-  "prover_timeout ${1:seconds}";
+  { name = "prover_timeout"
+  ; detail = "set the why3 timeout"
+  ; documentation =
+    "Changes the timeout (in seconds) of the `why3` tactic; initially \
+   2s."
+  ; snippet =
+    "prover_timeout ${1:seconds}"
+  };
 
-  "search", "query the search index",
-  "Runs a query (see the query language documentation) against the \
+  { name = "search"
+  ; detail = "query the search index"
+  ; documentation =
+    "Runs a query (see the query language documentation) against the \
    index of the current file and its requirements, e.g. \
-   `search spine >= (nat → nat);`.",
-  "search ${1:query}";
+   `search spine >= (nat → nat);`."
+  ; snippet =
+    "search ${1:query}"
+  };
 
-  "type", "print the type of a term",
-  "Displays the type of a term in the current context.",
-  "type ${1:term}";
+  { name = "type"
+  ; detail = "print the type of a term"
+  ; documentation =
+    "Displays the type of a term in the current context."
+  ; snippet =
+    "type ${1:term}"
+  };
 
-  "verbose", "set the verbosity level",
-  "Takes a non-negative integer: the higher, the more details are \
-   printed. Initially 1.",
-  "verbose ${1:level}";
+  { name = "verbose"
+  ; detail = "set the verbosity level"
+  ; documentation =
+    "Takes a non-negative integer: the higher, the more details are \
+   printed. Initially 1."
+  ; snippet =
+    "verbose ${1:level}"
+  };
 ]
 
 (* Argument keywords (notation kinds, sides, switches, [as]) are
@@ -781,7 +1021,8 @@ let query_completions : (string * string * string * string) list = [
    described in their completion items. *)
 let keyword_doc (name : string) : string option =
   List.find_map
-    (fun (kn, _, doc, _) -> if kn = name then Some doc else None)
+    (fun entry ->
+       if entry.name = name then Some entry.documentation else None)
     (keyword_completions @ proof_end_completions @ query_completions)
 
 (** Hypotheses visible at the cursor inside a proof. Returns the
