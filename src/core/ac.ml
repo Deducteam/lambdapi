@@ -353,24 +353,10 @@ let is_full_ac_whnf = has_ac_tags [full_ac_mv]
 
 (** {1 AC normalization} *)
 
-(*let rec merge2 norm ord al bl acc =
-  match al,bl with
-  | [], _ -> List.rev_append acc bl
-  | _, [] -> List.rev_append acc al
-  | a::al, b::bl ->
-     incr perm;
-     let (c,a',b') = norm a b in
-     if ord c then merge2 norm ord (a'::al) bl (b'::acc)
-     else merge2 norm ord al (b'::bl) (a'::acc)
-(* Merge sort... *)
-let rec merge_step norm ord ll acc =
-  match ll with
-  | [] -> acc
-  | [l] -> l::acc
-  | l1::l2::ll ->
-     incr ins; merge_step norm ord ll (merge2 norm ord l1 l2 []::acc)
-*)
-let rec _is_sorted norm ord all =
+(** Optimisation: when list is already sorted, return is linear time,
+    instead of going through merge sort which will be in O(n.log n).
+    This optimisation is currently disabled. *)
+let rec _is_sorted (norm, ord as order) all =
   match all with
   | [] | [_] -> true
   | al1::((a2::_)::_ as all) ->
@@ -378,45 +364,23 @@ let rec _is_sorted norm ord all =
      | a1::_ ->
         (*log_whnf "MERGE CMP: %a >? %a" term a1 term a2;*)
         let (c,_,_) = norm a1 a2 in
-        if ord c then false else _is_sorted norm ord all
+        if ord c then false else _is_sorted order all
      | [] -> assert false)
   | _::[]::_ -> assert false
 
-let merge norm ord al =
+let merge order al =
   let all = List.map (fun (wh,f,a) -> if wh then get_ac f a else [a]) al in
-(*  if _is_sorted norm ord all then
+(*  if _is_sorted order all then
     (log_whnf (Color.yel "MERGE: already sorted %a")
        (D.list (D.list term)) all;
      List.flatten all)
   else*)
     (log_whnf (Color.yel "MERGING: %a") (D.list (D.list term)) all;
      incr_steps "AC"; (* FIX: *)
-     merge_ll (norm,ord) all)
+     merge_ll order all)
 
-
-let insert norm ord t =
-  incr ins;
-  let rec aux ts =
-    match ts with
-    | [] -> [t]
-    | t1::ts ->
-       let (c,t,t1) = norm t t1 in
-       if ord c then
-         (* If [t] is not inserted in head position,
-            then commutativity (and assoc) is used *)
-         (incr perm; incr_steps "AC"; t1::aux ts)
-       else t::t1::ts in
-  aux
-
-(* Insertion sort *)
-let _sort_aliens norm al =
-  List.fold_left
-    (fun sortd t -> insert (norm_cmp norm) (fun c -> c>0) t sortd)
-    [] (List.rev al)
-
-(* merge sort *)
 let sort_aliens norm al =
-  merge (norm_cmp norm) (fun c -> c>0) al
+  merge (norm_cmp norm, fun c -> c>0) al
 
 
 
