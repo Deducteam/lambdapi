@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Documentation on hover for tactics, command keywords and modifiers
 - Hover on `assume`-introduced local symbols shows their types.
 - Hover fallback to in-scope symbols in unchecked regions.
+- Command `undefined` to print the symbols of a file that have no definition or no rule.
+
+### Fixed
+- Errors in term substitution functions which were leading to some exponential behavior with many have's.
 
 ## 4.0.0 (2026-11-05)
 

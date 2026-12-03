@@ -20,10 +20,11 @@ The available commands are:
 * ``install``: install the specified files according to package configuration.
 * ``lsp``: run the Lambdapi LSP server.
 * ``parse``: parse the input files.
-* ``search``: runs a search query against the index.
-* ``uninstall``: uninstalls the specified package.
+* ``search``: run a search query against the index.
+* ``undefined``: print on stdout the symbols having no rule and no definition.
+* ``uninstall``: uninstall the specified package.
 * ``version``: give the current version of Lambdapi.
-* ``websearch``: starts a webserver to search the library.
+* ``websearch``: start a webserver to search the library.
 
 The commands ``parse``, ``export`` and ``index`` can trigger the
 compilation of dependencies if the required object files (``.lpo``
@@ -35,10 +36,11 @@ If a command takes several files as argument, the files are handled
 independently in the order they are given. The program immediately
 stops on the first failure, without going to the next file (if any).
 
-The commands ``check``, ``parse``, ``export`` and ``index`` expect
-input files with either the ``.lp`` extension or the ``.dk``
-extension.  The appropriate parser is selected automatically. The
-``export`` command accept only one file as argument.
+The commands ``check``, ``parse``, ``export``, ``index`` and
+``undefined`` expect input files with either the ``.lp`` extension or
+the ``.dk`` extension.  The appropriate parser is selected
+automatically. The ``export`` and ``undefined`` commands accept only
+one file as argument.
 
 Remark: a Lambdapi file can depend on a Dedukti file, and a Dedukti
 file can depend on a Lambdapi file (but the Dedukti grammar does not

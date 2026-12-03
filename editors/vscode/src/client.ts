@@ -566,7 +566,6 @@ function getGoalsEnvContent(goals: Goal[]) {
         return '<div class="hypothesis">' +
             curGoal.hyps.map((hyp) => {
                 return `<label class="hname">${hyp.hname}</label>` +
-                    `<label class="sep"> : </label>` +
                     `<span class="htype">${hyp.htype}</span><br/>`;
             }).reduce((acc, cur) => acc + cur, "") +
             '</div>' +
