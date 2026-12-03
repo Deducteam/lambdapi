@@ -1,22 +1,12 @@
 TODO
 ====
 
-Minor fixes after [indexing_BO](https://github.com/Deducteam/lambdapi/pull/1290) merge 
-----------------
-
-[X] parsing was ignoring trailing characters after query
-[X] notation was not working any more (Pratter was) because of bad way of requiring
-  files in cli/lambdapi.ml
-[X] added position in error messages from query commands
-[X] in case of syntax error the websearch now does not return the page
-
-
 Index and search
 ----------------
 
 * @abdelghani include in HOL2DK_indexing git sub-repos of
   coq-hol-light-real-with-N and coq-hol-light
-  and automatize the generation of the file to output Coq sources
+  and automatize the generation of the file to output Rocq sources
 
 * @abdelghani
   - (maybe?) allow an --add-examples=FNAME to include in the
@@ -37,7 +27,7 @@ Index and search
 Think about
 -----------
 
-* what notations for Coq should websearch know about;
+* what notations for Rocq should websearch know about;
   right now they are in:
    - notation.lp file
      problem: if you want to add a lot of them, you need to
@@ -75,20 +65,9 @@ Performance improvements
 Documentation
 -------------
 
-* document the Coq syntax:  ~ /\ \/ -> = forall exists fun
-
-* fix the doc: --require can now be repeated
-
 * fix the doc: not only "anywhere" but also "type" can be paired
   only with ">="; maybe make it explicit that to match exactly the
   type of a constant one should use "spine ="
-
-* document new features, e.g. -sources (and find better
-  terminology), deindex
-
-* document require ... as Foo: using Foo.X in the query already
-  works (pure magic!); of course it does not work when using
-  regular expressions [ check before! ]
 
 * Misleading output for:
 

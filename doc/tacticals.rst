@@ -8,7 +8,7 @@ The BNF grammar of tactics is in `lambdapi.bnf <https://raw.githubusercontent.co
 ``all_hyps``
 -------------
 
-``all_hyps`` takes as argument a term ``t`` of type ``(Π [l] [a:U l], η a → T)``. In a context with ``n`` assumptions ``x₁:A₁``, …, ``xₙ:Aₙ``, ``all_hyps t`` applies the tactics ``t _ _ xₙ``, …, ``t _ _ x₁``, ignoring failing calls, but fails if all calls failed.
+``all_hyps`` takes as argument a term of type ``(Π [l] [a:U l], η a → T) → T`` (see the ``eval`` tactical). In a context with ``n`` assumptions ``x₁:A₁``, …, ``xₙ:Aₙ``, ``all_hyps t`` applies in sequence ``eval (t _ _ xₙ)``, …, ``eval(t _ _ x₁)``, ignoring failing calls, but fails if all ``eval``'s fail.
 
 .. _eval:
 
@@ -82,7 +82,7 @@ An example of use is given in `Tactic.lp <https://github.com/Deducteam/lambdapi/
 ``first_hyp``
 -------------
 
-``first_hyp`` takes as argument a term ``t`` of type ``(Π [l] [a:U l], η a → T)``. In a context with ``n`` assumptions ``x₁:A₁``, …, ``xₙ:Aₙ``, ``first_hyp t``,  applies the tactic ``t _ _ xₙ``. If the goal is solved, then it stops. Otherwise, it tries with the next assumption, and so on, until one succeeds, or else it fails.
+``first_hyp`` takes as argument a term of type ``(Π [l] [a:U l], η a → T) → T`` (see ``eval``). In a context with ``n`` assumptions ``x₁:A₁``, …, ``xₙ:Aₙ``, ``first_hyp t``,  applies ``eval (t _ _ xₙ)``. If the goal is solved, then it stops. Otherwise, it tries with the next assumption, and so on, until one succeeds, or else it fails.
 
 .. _orelse:
 

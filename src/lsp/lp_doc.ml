@@ -42,6 +42,8 @@ type t = {
   (* severity is same as LSP specifications : https://git.io/JiGAB *)
   logs : ((int * string) * Pos.popt) list; (*((severity, message), location)*)
   map : Core.Term.qident RangeMap.t;
+  (* A map between the ranges of require/open modules and their paths. *)
+  module_path_map : Common.Path.t RangeMap.t;
 }
 
 let option_default o1 d =
@@ -53,6 +55,18 @@ let mk_error ~doc pos msg =
 let buf_get_and_clear buf =
   let res = Buffer.contents buf in
   Buffer.clear buf; res
+
+(* Format an error message with its position for logging. *)
+let format_error_msg error_msg error_pos =
+  let form = Format.formatter_of_buffer lp_logger in
+  Color.update_with_color form;
+  Format.fprintf (form) (Color.red "[%s] %s")
+    (Pos.popt_to_string
+      ~print_dirname:false
+      ~print_fname:false
+      (Some error_pos)) error_msg;
+  Format.pp_print_flush form ();
+  buf_get_and_clear lp_logger
 
 let process_pstep (pstate,diags,logs) tac nb_subproofs =
   let open Pure in
@@ -130,22 +144,28 @@ let process_cmd _file (nodes,st,dg,logs) cmd =
     in
     nodes, st, dg_proof @ dg, logs
 
-  | Cmd_Error(loc, msg) ->
+  | Cmd_Error(err_loc, err_msg) ->
     let nodes = { cmd; exec = false; goals = [] } :: nodes in
-    let cmd_loc, loc, diag, log = match cmd_loc, loc with
+    let loc, diag_msg, log_msg = match cmd_loc, err_loc with
+    | None, _ -> assert false
+    | _, None -> assert false
+    (* in case there is no error position, we use the command position. *)
+    | _, Some None -> cmd_loc, err_msg, err_msg
     | Some l, Some Some l' ->
         if l.fname = l'.fname then
-          (* if error in the same file, use the precise location *)
-          Some l', Some l', msg, Pos.popt_to_string (Some l') ^ msg
+          (* if the error is in the same file as the command,
+            we set the diag/log position to the error position
+            and add the error position in the log message *)
+          let log_msg = format_error_msg err_msg l' in
+          Some l', err_msg, log_msg
         else
-          (* else, use the location of the command *)
-          cmd_loc, Some l', Pos.popt_to_string (Some l') ^ "\n" ^ msg
-            , Pos.popt_to_string (Some l') ^ "\n" ^ msg
-    (* Otherwise,
-      cmd_loc doesn't change and loc is : option_default loc cmd_loc *)
-    | _, Some l' -> cmd_loc, l', msg, Pos.popt_to_string (l') ^ "\n" ^ msg
-    | _, None -> cmd_loc, cmd_loc, msg, msg in
-    nodes, st, (cmd_loc, 1, diag, None) :: dg, ((1, log), loc) :: logs
+          (* otherwise we set the diag/log position to the command position
+            and add the error position to both the diag and log messages *)
+          cmd_loc,
+          Pos.popt_to_string (Some l') ^ "\n" ^ err_msg,
+          Pos.popt_to_string (Some l') ^ "\n" ^ err_msg
+    in
+    nodes, st, (loc, 1, diag_msg, None) :: dg, ((1, log_msg), loc) :: logs
 
 let new_doc ~uri ~version ~text =
   let root, logs =
@@ -166,6 +186,7 @@ let new_doc ~uri ~version ~text =
     nodes = [];
     logs = logs;
     map = RangeMap.empty;
+    module_path_map = RangeMap.empty;
   }
 
 (* XXX: Save on close. *)
@@ -205,8 +226,14 @@ let check_text ~doc =
   let logs, diags =
     match error with
     | None -> logs, diags
-    | Some(pos,msg) -> logs @ [((1, msg), Some pos)], diags @ [pos,1,msg,None]
+    | Some(error_pos,error_msg) ->
+      let log_msg = format_error_msg error_msg error_pos in
+      logs @ [((1, log_msg),Some error_pos)],
+      diags @ [error_pos,1,error_msg,None]
   in
   let map = Pure.rangemap cmds in
-  let doc = { doc with nodes; final=Some(final); map; logs } in
+  let module_path_map = Pure.path_rangemap cmds in
+  let doc =
+    { doc with nodes; final=Some(final); map; module_path_map; logs }
+  in
   doc, LSP.mk_diagnostics ~uri ~version diags

@@ -99,7 +99,19 @@ let cmp : decl cmp = cmp_map (Lplib.Option.cmp Pos.cmp) pos_of_decl
 
 (** Translation of terms. *)
 
-let var : var pp = fun ppf v -> string ppf (uniq_name v)
+let var_map = Stdlib.ref IntMap.empty
+let var_cnt = Stdlib.ref (-1)
+
+let var : var pp = fun ppf v ->
+  let open Stdlib in
+  let i = var_id v in
+  let i =
+    match IntMap.find_opt i !var_map with
+    | Some i -> i
+    | None ->
+      incr var_cnt; var_map := IntMap.add i !var_cnt !var_map; !var_cnt
+  in
+  out ppf "v%d" i
 
 let patt : int pp = fun ppf i -> out ppf "x%d" i
 
@@ -140,9 +152,9 @@ let rec term : bool -> term pp = fun b ppf t ->
 (* Dedukti only accepts the following declarations:
 def s : A := t
 thm s : A := t
-
 injective s : A
 private s : A
+private def s : A
 private injective s : A
 def s : A
 defac s [A]
@@ -161,7 +173,7 @@ let sym_decl_only : sym pp = fun ppf s ->
     (match s.sym_prop with
      | AC _ -> "defac "
      | Injec -> "injective "
-     | Defin -> if s.sym_expo = Protec then "" else "def "
+     | Defin -> "def "
      | Assoc _ | Commu -> assert false
      | Const -> "")
     ident s.sym_name sym_type s
@@ -173,7 +185,7 @@ let sym_decl : sym pp = fun ppf s ->
       (* in case of an AC, injective or protected symbol, we need to give the
          definition in a rule after the declaration *)
       if is_modulo s || s.sym_prop = Injec || s.sym_expo = Protec then
-        out ppf "%a[]%s --> %a.@." sym_decl_only s s.sym_name (term true) d
+        out ppf "%a[] %s --> %a.@." sym_decl_only s s.sym_name (term true) d
       else
         out ppf "%s%a : %a := %a.@."
           (if !(s.sym_opaq) then "thm " else "def ")
@@ -189,6 +201,7 @@ let rule_decl : (Path.t * string * rule) pp = fun ppf (p, n, r) ->
     (List.pp (prefix " " (term false)) "") r.lhs (term true) r.rhs
 
 let decl : decl pp = fun ppf decl ->
+  Stdlib.(var_cnt := -1);
   match decl with
   | Sym s -> sym_decl ppf s
   | Rule r -> rule_decl ppf r
