@@ -340,7 +340,9 @@ let add_tc_instance : Sig_state.t -> Common.Pos.popt -> Term.sym ->
   | Execute.Success { pp_ctx; assignments; _} ->
       let arg1 = Elpi.API.Setup.StrMap.find "Result" assignments in
       let loc : Ast.Loc.t = Loc.of_popt pos in
-      let ast = Elpi.API.Utils.clause_of_term ~pp_ctx ~depth:0 loc arg1 in
+      let ast = Elpi.API.Utils.clause_of_term ~pp_ctx
+        ~graft:(`After,"tc-inst") ~depth:0 loc arg1
+      in
       let flags = Elpi.API.Compile.default_flags in
       let elpi = ensure_initialized() in
       begin match ElpiError.handle

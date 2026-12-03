@@ -1,5 +1,11 @@
 msolve Goals :- std.forall Goals (open [] tc).
 
+%Can be used for instance priority. For now is used to add new instances
+%before older ones.
+pred pos i:string.
+
+:name "tc-inst"
+pos "tc-inst".
 
 /* [add_abst Ty (x\ O)] returns [some (λ x : Ty, t x)] if [O] is [some (t x)]
  * and [none] otherwise
