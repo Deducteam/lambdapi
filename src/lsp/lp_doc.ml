@@ -39,12 +39,9 @@ type t = {
   mutable root  : Pure.state option; (* Only mutated after parsing. *)
   mutable final : Pure.state option; (* Only mutated after parsing. *)
   nodes : doc_node list;
-  (* [nodes] of the last parse-error-free check. A mid-edit text (a
-     partial tactic name, say) fails to parse, dropping the command
-     being edited from [nodes]; queries that need the cursor's command
-     (proof context for completion and hover) fall back to these.
-     Edits happen within a line, so line-based positions stay valid
-     until the next clean parse resyncs them. *)
+  (* We save the list of nodes built by the last parse-error-free check.
+     when a mid-edit text fails to parse, queries that need the cursor's
+     command (proof context for completion and hover) fall back to these. *)
   good_nodes : doc_node list;
   (* severity is same as LSP specifications : https://git.io/JiGAB *)
   logs : ((int * string) * Pos.popt) list; (*((severity, message), location)*)
