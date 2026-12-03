@@ -837,9 +837,9 @@ let cmd_install =
       run_command !dry_run
         ("cp -p -f "^Parsing.Package.pkg_file^" "^dest_dir);
       Lplib.Extra.iter_lp_dk_files install_src_and_obj "."
-    | files ->
+    | f::files ->
+      Parsing.Package.set_root_path (Filename.dirname f);
       let install f =
-        Parsing.Package.set_root_path (Filename.dirname f);
         let dest =
           if Filename.basename f = Parsing.Package.pkg_file then
             Filename.concat (Common.Library.get_lib_root())
@@ -851,7 +851,7 @@ let cmd_install =
         run_command !dry_run
           ("cp -p -f "^Filename.quote f^" "^Filename.quote dest)
       in
-      List.iter install files
+      install f; List.iter install files
 
 (*-------------------------------------------------------------------------*)
 (** lsp command *)
