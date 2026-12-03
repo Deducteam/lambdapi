@@ -66,23 +66,26 @@ let get_ac f t =
     | _ -> aliens (t::acc) ts in
   aux [] t []
 
-(* Checks whether [t1] and [t2] are both AC expressions (over the same operation),
+(* Checks whether [t1] and [t2] are both AC expressions (over the same
+   operation),
    assuming that both [t1] and [t2] are in whnf
    In case of success [ac] is called with both alien lists,
-   otherwise [nonac] is called with both heads and arguments. 
+   otherwise [nonac] is called with both heads and arguments.
 *)
 let get2_args_or_ac t1 t2 ~ac ~nonac =
   match get_args t1, get_args t2 with
-  | (Symb f,[_;_]),(Symb g,[_;_]) when f==g && is_ac f -> ac f (get_ac f t1) (get_ac f t2)
+  | (Symb f,[_;_]),(Symb g,[_;_]) when f==g && is_ac f ->
+     ac f (get_ac f t1) (get_ac f t2)
   | (h1,stk1),(h2,stk2) -> nonac h1 stk1 h2 stk2
-     
+
 
 
 let full_ac_mv =
   { meta_key   = -2
   ; meta_type  = Timed.ref mk_Kind
   ; meta_arity = 1
-  ; meta_value = let x = new_var "full_ac" in Timed.ref (Some(bind_mvar [|x|] (mk_Vari x))) }
+  ; meta_value = let x = new_var "full_ac" in
+                 Timed.ref (Some(bind_mvar [|x|] (mk_Vari x))) }
 
 let tag_full_ac t = incr tag; mk_Meta(full_ac_mv,[|t|])
 
@@ -90,7 +93,8 @@ let ac_mv =
   { meta_key   = -1
   ; meta_type  = Timed.ref mk_Kind
   ; meta_arity = 1
-  ; meta_value = let x = new_var "ac" in Timed.ref (Some(bind_mvar [|x|] (mk_Vari x))) }
+  ; meta_value = let x = new_var "ac" in
+                 Timed.ref (Some(bind_mvar [|x|] (mk_Vari x))) }
 
 let tag_ac t = incr tag; mk_Meta(ac_mv,[|t|])
 
@@ -118,7 +122,8 @@ let rec has_ac_tags tags t =
       begin
         match Timed.(!(m.meta_value)) with
         | None    -> false
-        | Some(b) -> has_ac_tags tags (msubst b ts) (* /!\ msubst removes tags? *)
+        | Some(b) ->
+           has_ac_tags tags (msubst b ts) (* /!\ msubst removes tags? *)
       end
   | TRef(r) ->
       begin
@@ -187,8 +192,8 @@ let comb s =
     Note: bound variables are greater than free variable. Hence, in
       [λx. λy. f(x,y,z)], we have [z<x<y] because [x] becomes free before [y].
 
-    Currently, it is not antisymmetric (Meta and Patt cases). This should not be
-    an issue since we cannot match against those constructors. *)
+    Currently, it is not antisymmetric (Meta and Patt cases). This should
+    not be an issue since we cannot match against those constructors. *)
 
 (** First a little library of comparison functions with effect *)
 
@@ -214,7 +219,7 @@ let _lex3f f1 f2 f3 c (a1,a2,a3) (b1,b2,b3) =
       let cmp3,a3',b3' = f3 a3 b3 in
       (cmp3, c a1' a2' a3', c b1' b2' b3')
 
-(* Same as [lexf] but avoids using [mk] when [f1] and [f2] have no effect. 
+(* Same as [lexf] but avoids using [mk] when [f1] and [f2] have no effect.
    It Assumes [c a1 a2] is equal to [a] and [c b1 b2] is equal to [b]. *)
 let sharing_lexf f1 f2 mk a b =
   fun (a1,a2) (b1,b2) ->
@@ -264,12 +269,14 @@ let norm_cmp norm : term effectful_comparison_function =
   and cmp_nf t1 t2 =
     get2_args_or_ac t1 t2
       ~ac:(fun f l1 l2 ->
-        sharing_lexf (fpure Stdlib.compare) (flist cmp_nf) (fun _ l -> comb f l)
+        sharing_lexf (fpure Stdlib.compare) (flist cmp_nf)
+          (fun _ l -> comb f l)
           t1 t2 (List.length l1,l1) (List.length l2,l2))
       ~nonac:(fun h1 stk1 h2 stk2 ->
         (* 3-way lexico: first compare # of arguments, then the head, and
            the arguments (left to right) *)
-        sharing_lex3f (fpure Stdlib.compare) cmp_head (flist cmp) (fun _ h stk -> add_args h stk)
+        sharing_lex3f (fpure Stdlib.compare) cmp_head (flist cmp)
+          (fun _ h stk -> add_args h stk)
           t1 t2 (List.length stk1, h1,stk1) (List.length stk2, h2, stk2))
   and cmp_head t1 t2 =
   match unfold t1, unfold t2 with
@@ -284,7 +291,8 @@ let norm_cmp norm : term effectful_comparison_function =
   | Abst(t,u), Abst(t',u') ->
      sharing_lexf cmp cmp_binder (fun t u->mk_Abst(t,u)) t1 t2 (t,u) (t',u')
   | LLet(a,t,u), LLet(a',t',u') ->
-     sharing_lex3f cmp cmp cmp_binder (fun a t u->mk_LLet(a,t,u)) t1 t2 (a,t,u) (a',t',u')
+     sharing_lex3f cmp cmp cmp_binder
+       (fun a t u->mk_LLet(a,t,u)) t1 t2 (a,t,u) (a',t',u')
   (* Non antisymmetric cases (Meta and Patt could be improved): *)
   | Meta(m,_ts), Meta(m',_ts') -> (Meta.compare m m', t1, t2)
   | Patt(i,_,_), Patt(i',_,_) -> (Stdlib.compare i i', t1, t2)
@@ -300,7 +308,8 @@ let norm_cmp norm : term effectful_comparison_function =
     let (x,t1,t2) = unbind2 b1 b2 in
     let (c,t1',t2') = cmp t1 t2 in
     (c, bind_var x t1', bind_var x t2')
-  in cmp_nf (* assuming here that t1 and t2 are normalized, otherwise call cmp. Maybe we can check... *)
+  in cmp_nf (* assuming here that t1 and t2 are normalized,
+               otherwise call cmp. Maybe we can check... *)
 
 (** {1 AC normalization} *)
 
@@ -318,7 +327,8 @@ let rec merge_step norm ord ll acc =
   match ll with
   | [] -> acc
   | [l] -> l::acc
-  | l1::l2::ll ->  incr ins; merge_step norm ord ll (merge2 norm ord l1 l2 []::acc)
+  | l1::l2::ll ->
+     incr ins; merge_step norm ord ll (merge2 norm ord l1 l2 []::acc)
 
 let rec is_sorted norm ord all =
   match all with
@@ -333,14 +343,15 @@ let rec is_sorted norm ord all =
   | _::[]::_ -> assert false
 
 let rec merge norm ord ll =
-  match ll with 
+  match ll with
   | [] -> []
   | [l] -> l
   | _ -> merge norm ord (merge_step norm ord ll [])
 let merge norm ord al =
   let all = List.map (fun (wh,f,a) -> if wh then get_ac f a else [a]) al in
   if is_sorted norm ord all then
-    (log_whnf (Color.yel "MERGE: already sorted %a") (D.list (D.list term)) all;
+    (log_whnf (Color.yel "MERGE: already sorted %a")
+       (D.list (D.list term)) all;
      List.flatten all)
   else
     (log_whnf (Color.yel "MERGING: %a") (D.list (D.list term)) all;
@@ -356,7 +367,8 @@ let insert norm ord t =
     | t1::ts ->
        let (c,t,t1) = norm t t1 in
        if ord c then
-         (* If [t] is not inserted in head position, then commutativity (and assoc) is used *)
+         (* If [t] is not inserted in head position,
+            then commutativity (and assoc) is used *)
          (incr perm; incr_steps "AC"; t1::aux ts)
        else t::t1::ts in
   aux
@@ -396,7 +408,8 @@ let eq_modulo : bool -> (term -> term) -> term eq = fun eta_eq norm ->
     get2_args_or_ac a b
       (* AC case *)
       ~ac:(fun _f al bl ->
-        log_conv (Color.yel "AC eq lists?:\n  %a\n  %a") (D.list term) al (D.list term) bl;
+        log_conv (Color.yel "AC eq lists?:\n  %a\n  %a")
+          (D.list term) al (D.list term) bl;
         if List.length al <> List.length bl then raise Exit;
         (* Here, we could avoid re-reducing the terms of al and bl *)
         eq (List.rev_append2 al bl l))
@@ -430,7 +443,8 @@ let eq_modulo : bool -> (term -> term) -> term eq = fun eta_eq norm ->
 
 (* Determines whether [t] reduces to [f t1 t2] and call [ac], otherwise
    call [nonac] with the reduced form of [t].
-   /!\ It is essential to match t before trying to reduce [t], otherwise exponential behavior
+   /!\ It is essential to match t before trying to reduce [t], otherwise
+   exponential behavior
    The idea is that destructing an AC term in whnf should be linear.
 
    Alternatively, we may require that [norm] performs no AC in head position.
@@ -445,7 +459,7 @@ let dest_ac norm f t ~ac ~nonac =
      | Symb g, [t1;t2] when f==g ->
         if is_ac_whnf t then nonac true t
         else ac t1 t2
-     | _ -> nonac false t) 
+     | _ -> nonac false t)
 
 
 (* /!\ right subterms [rts] (out spine) in regular order
@@ -488,7 +502,7 @@ let ac_dflt : cfg = None
 let cfg ppf c =
   match c with
   | None -> ()
-  | Some s -> out ppf "-{%a}" Raw.sym s 
+  | Some s -> out ppf "-{%a}" Raw.sym s
 
 
 let is_current_ac_sym aco f =
@@ -506,11 +520,16 @@ let whnf_ac aco norm t =
      begin match f.sym_prop with
      | AC _ ->
         incr ac;
-        if Logger.log_enabled () then log_whnf (Color.yel"AC<- %a") term (app2 f t1 t2);
+        if Logger.log_enabled () then
+          log_whnf (Color.yel"AC<- %a") term (app2 f t1 t2);
         let al = red_aliens (norm (Some f)) f t1 t2 in
-        if Logger.log_enabled () then log_whnf (Color.yel"AC aliens: %a = %a") term (app2 f t1 t2) (D.list (D.pair D.bool term)) (List.map (fun (wh,_,t)->wh,t) al);
+        if Logger.log_enabled () then
+          log_whnf (Color.yel"AC aliens: %a = %a") term (app2 f t1 t2)
+            (D.list (D.pair D.bool term)) (List.map (fun (wh,_,t)->wh,t) al);
         let al = sort_aliens (norm None) al in
-        if Logger.log_enabled () then log_whnf (Color.yel"AC-> %a => %a") term (app2 f t1 t2) (D.list term) al;
+        if Logger.log_enabled () then
+          log_whnf (Color.yel"AC-> %a => %a")
+            term (app2 f t1 t2) (D.list term) al;
         comb f al
      | Commu ->
         let (c,t1,t2) = norm_cmp (norm None) (norm None t1) (norm None t2) in
@@ -530,14 +549,17 @@ let rec ac_walk walk s stk =
        | [t1;t2] ->
            (match s.sym_prop, get_args t1, get_args t2 with
             | AC false(*Right*), _, (Symb f, stk2) when f==s ->
-                log_whnf (Color.yel "AC: descending in right subterm %a") term t2;
+                log_whnf (Color.yel "AC: descending in right subterm %a")
+                  term t2;
                 (match ac_walk walk s stk2 with
-                 | Some (t2',stk2') -> Some(mk_Symb s, [t1; add_args t2' stk2'])
+                 | Some (t2',stk2') ->
+                    Some(mk_Symb s, [t1; add_args t2' stk2'])
                  | _ -> None)
             | AC true(*Left*), (Symb f, stk1), _ when f==s ->
                 log_whnf (Color.yel "AC: descending in left subterm");
                 (match ac_walk walk s stk1 with
-                 | Some (t1',stk1') -> Some(mk_Symb s, [add_args t1' stk1'; t2])
+                 | Some (t1',stk1') ->
+                    Some(mk_Symb s, [add_args t1' stk1'; t2])
                  | _ -> None)
             | _ -> None)
        | _ -> None)
