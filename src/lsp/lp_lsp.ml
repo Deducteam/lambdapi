@@ -459,8 +459,8 @@ let tactic_completions : (string * string * string * string) list = [
    `hᵢ`.",
   "assume ${1:h}";
 
-  "assumption", "close goal by an hypothesis",
-  "Proves the current goal if it is (an instance of) an hypothesis.",
+  "assumption", "close goal by a hypothesis",
+  "Proves the current goal if it is (an instance of) a hypothesis.",
   "assumption";
 
   "change", "change the goal type",
