@@ -53,7 +53,15 @@ The BNF grammar of tactics is in `lambdapi.bnf <https://raw.githubusercontent.co
    builtin "why3" ≔ …; // : T
    builtin "with_goal" ≔ …; // Π [l], (U l → T) → T
 
-The tactics taking a string as argument need the ``"String"`` :ref:`builtin` to be set. The string argument of ``refine`` is parsed as a term, and thus can contain underscores. If the builtin ``"and"`` is mapped to some symbol, say ``&``, then ``& t u`` is interpreted as follows: the tactic ``t`` is applied and, in case of success, the tactic ``u`` is applied. The ``with_goal [l] t``` `calls the parameterized tactic ```t``` with current goal as parameter. All other symbols are interpreted by the corresponding tactics.
+ - The tactics taking a string as argument need the ``"String"`` :ref:`builtin` to be set.
+
+ - The string argument of ``refine`` is parsed as a term, and thus can contain underscores.
+
+ - ``compose t u`` applies ``t`` and, in case of success, it applies ``u``.
+
+ - ``with_goal [l] t`` calls the parameterized tactic ``t`` with current goal as parameter.
+
+ - All other symbols are interpreted by the corresponding tactics.
 
 An example of use is given in `Tactic.lp <https://github.com/Deducteam/lambdapi/blob/master/tests/OK/Tactic.lp>`__:
 

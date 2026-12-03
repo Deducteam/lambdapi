@@ -789,23 +789,21 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
       end
   | P_tac_with_goal (l,t) ->
       let l = scope l in
-      let univ = Builtin.get ss pos [] "Univ" in
-      let eta = Builtin.get ss pos [] "Type" in
-      let eta a = mk_Appl(mk_Appl(mk_Symb eta,l),a) in
+      let sym_univ = Builtin.get ss pos [] "Univ" in
+      let ul = mk_Appl (mk_Symb sym_univ, l) in
+      let sym_eta = Builtin.get ss pos [] "Type" in
+      let etal a = mk_Appl(mk_Appl(mk_Symb sym_eta,l),a) in
       let p = new_problem() in
-      let n = List.length env in
-      let ul = mk_Appl (mk_Symb univ, l) in
-      let m = LibMeta.fresh p (Env.to_prod env ul) n in
-      let goal = mk_Meta(m,Env.to_terms env) in
-      let eta_m = eta (mk_Meta(m,Env.to_terms env)) in
-      let c = (ctxt g, eta_m, gt.goal_type) in
+      let m = LibMeta.fresh p (Env.to_prod env ul) (List.length env) in
+      let etalm = etal (mk_Meta(m,Env.to_terms env)) in
+      if Logger.log_enabled() then log "WITH_GOAL %a" term etalm;
+      let c = (ctxt g, etalm, gt.goal_type) in
       p := {!p with to_solve = c::!p.to_solve};
       if not (Unif.solve_noexn p) || !p.unsolved <> [] || !p.to_solve <> []
-      then
-        fatal pos "Cannot unify (%a) with (%a)" term eta_m term gt.goal_type;
+      then fatal pos "Cannot unify (%a) with (%a)"
+             term etalm term gt.goal_type;
       let t = scope t in
-      let t = mk_Appl (t, goal) in
-      if (Logger.log_enabled ()) then log "WITH_GOAL [%a]" term goal;
+      let t = mk_Appl(mk_Appl (t, l),etalm) in
       let ps,t = p_tactic ps g env pos t in
       handle ps t
   | P_tac_try t ->
