@@ -237,14 +237,17 @@ let rec whnf : Ac.cfg -> config -> term -> term = fun ac cfg t ->
 
 (** [whnf_stk cfg t stk] computes a whnf of [add_args t stk] wrt
     configuration [c]. *)
-and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack = fun ac cfg t stk ->
+and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
+ fun ac cfg t stk ->
   if Logger.log_enabled () then
-    log_whnf "%awhnf_stk%a %a %a" D.depth !depth Ac.cfg ac term t (D.list term) stk;
+    log_whnf "%awhnf_stk%a %a %a"
+      D.depth !depth Ac.cfg ac term t (D.list term) stk;
   if Ac.is_full_ac_whnf t then t,stk else
   let n = Stdlib.(!steps) in
   let t =
     if Ac.is_ac_whnf t then
-      (Ac.log_ac "%aAC already in whnf: %a" D.depth !depth term t;incr Ac.ac_cut; t)
+      (Ac.log_ac "%aAC already in whnf: %a"
+         D.depth !depth term t;incr Ac.ac_cut; t)
     else Ac.whnf_ac ac (deep (fun ac t -> whnf ac cfg t)) t in
   let t = unfold t in
   match t, stk with
@@ -269,12 +272,16 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack = fun ac cfg t 
     | None when not cfg.Config.rewrite -> r
     | None when Ac.is_current_ac_sym ac s -> r
     | _ ->
-      (match Ac.ac_walk (tree_walk cfg) s stk with (* FIXME: steps may go back if tree_walk performed steps *)
-      | None -> Ac.log_ac "%ano rule applies; steps(%d) now: %d" D.depth !depth n Stdlib.(!steps); Stdlib.(steps := n); h, stk
-      | Some (t', stk') ->
-        if Logger.log_enabled () then
-          log_whnf "%aapply rewrite rule for %a -> %a" D.depth !depth Raw.sym s term (add_args t' stk');
-        incr_steps "rw"; whnf_stk ac cfg t' stk')
+        (* FIXME: steps may go back if tree_walk performed steps *)
+      (match Ac.ac_walk (tree_walk cfg) s stk with
+       | None -> Ac.log_ac "%ano rule applies; steps(%d) now: %d"
+                   D.depth !depth n Stdlib.(!steps);
+                 Stdlib.(steps := n); h, stk
+       | Some (t', stk') ->
+           if Logger.log_enabled () then
+             log_whnf "%aapply rewrite rule for %a -> %a"
+               D.depth !depth Raw.sym s term (add_args t' stk');
+           incr_steps "rw"; whnf_stk ac cfg t' stk')
     end
   | (Vari x, stk) as r ->
     begin match VarMap.find_opt x cfg.varmap with
@@ -364,7 +371,9 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
               let bj = bind_mvar vj vars.(j) in
               let vi = Array.map (fun id -> mk_Vari (var id)) vi in
               let tj = msubst bj vi in
-              if deep_log "NL" (eq_modulo (whnf Ac.ac_dflt) cfg vars.(i)) tj then ok else fail
+              if deep_log "NL"
+                   (eq_modulo (whnf Ac.ac_dflt) cfg vars.(i)) tj then ok
+              else fail
           | CondFV(i,xs) ->
               let allowed =
                 (* Variables that are allowed in the term. *)
@@ -424,7 +433,8 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
               match examined with
               | TRef(v) ->
                   incr Ac.shr;
-                  log_whnf (Color.yel"update: %a ==> %a") (D.option term) Timed.(!v) term (add_args t args);
+                  log_whnf (Color.yel"update: %a ==> %a")
+                    (D.option term) Timed.(!v) term (add_args t args);
                   Timed.(v := Some(add_args t args))
               | _       -> ()
             end;
