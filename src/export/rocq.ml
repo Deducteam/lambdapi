@@ -174,8 +174,8 @@ let add_modifier oc name (md : p_modifier) =
   Option.iter with_prefix prefix
 
 let get_instance l prefix =
-  let res = List.filter (fun {elt;_} -> elt != P_instance) l in
-  let is_instance = res != l in
+  let res = List.filter (fun {elt;_} -> elt <> P_instance) l in
+  let is_instance = res <> l in
   let prefix = if is_instance then "Instance " else prefix in
   let suffix = if is_instance then ".\nAdmitted.\n" else ".\n" in
   (res, prefix, suffix)
