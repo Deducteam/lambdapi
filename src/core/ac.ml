@@ -294,7 +294,7 @@ let rec merge2 order al bl acc =
 
 (** Merge sort utils *)
 
-let merge_list order l = 
+let merge_list order l =
   let rec of_list :term list list -> term list -> term list list =
     fun acc l ->
     match l,acc with
@@ -312,7 +312,8 @@ let merge_list order l =
       []|[_] -> (match List.rev (List.append ll acc) with
                    [] -> [] | [l] -> l
                    | ll ->
-                       (*log_ac "merge_list next round: %a" (D.list (D.list term)) ll;*)
+                       (*log_ac "merge_list next round: %a"
+                         (D.list (D.list term)) ll;*)
                        step [] ll)
       | l1::l2::ll -> step (merge2 order l1 l2 []::acc) ll in
   let l' = step [] ll in

@@ -825,7 +825,8 @@ let init_walk capacity stk =
   let bound = Array.make capacity None in
   {vars; bound; vars_id=VarMap.empty; id_vars=IntMap.empty; cursor=0; stk}
 
-let walk_leaf : walk_state -> Tree_type.rhs_substit -> rule -> term*term list =
+let walk_leaf
+    : walk_state -> Tree_type.rhs_substit -> rule -> term*term list =
  fun ws rhs_subst r ->
   let {vars; bound; id_vars; stk; _ } = ws in
   (* Allocate an environment where to place terms coming from the
@@ -888,13 +889,14 @@ let walk_cond_fv snf ws (i,xs) =
     then (bound.(i) <- Some b; true)
     else false
 
-let walk_node whnf_matched ws (swap,children,store,abstraction,default,product) =
+let walk_node whnf_matched ws node =
+  let (swap,children,store,abstraction,default,product) = node in
   let {vars; vars_id; id_vars; cursor; stk; _} = ws in
   match List.destruct stk swap with
   | exception Not_found     -> None
   | (left, examined, right) ->
       if TCMap.is_empty children && abstraction = None && product = None
-      then (* If there is no specialisation tree, try directly default case. *)
+      then (* No specialisation tree, try directly default case. *)
         match default with
         | None -> None
         | Some t ->
