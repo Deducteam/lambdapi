@@ -342,7 +342,8 @@ opaque symbol add_minus_cancel [A] [_ : group_add_class A] a b :
   assume A ? a b ; rewrite left add_assoc; simplify;
   rewrite right_minus; rewrite add_0_left; reflexivity;
 end;
-debug +r;
+
+/*
 opaque symbol diff_add_cancel [A] [_ : group_add_class A] a b :
   Prf (a - b + b = a) ≔ begin
   assume A ? a b; rewrite diff_conv_add_uminus;
@@ -535,3 +536,4 @@ end;
 symbol test (a b : El bool) : Prf (a + b + b = a) ≔ begin
   assume a b; apply add_diff_cancel;
 end;
+*/
