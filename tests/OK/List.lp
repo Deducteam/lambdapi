@@ -1149,7 +1149,7 @@ begin
         refine mem_rcons_left eqn 0 (size l +1) (indexes (x ⸬ l)) h }
 end;
 
-symbol +1∈iota+1 n m k :
+opaque symbol +1∈iota+1 n m k :
   π (∈ eqn n (iota m k)) → π (∈ eqn (n +1) (iota (m +1) k)) ≔
 begin
   assume n;

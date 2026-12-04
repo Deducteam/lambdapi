@@ -264,7 +264,7 @@ end;
 
 // Simplifications on Equalities
 
-opaque symbol =_refl t (x : τ t) : π ((x = x) = ⊤) ≔
+opaque symbol refl=⊤ t (x : τ t) : π ((x = x) = ⊤) ≔
 begin
   assume t x;
   refine propExt (x = x) ⊤ _ _
@@ -272,7 +272,7 @@ begin
     {assume h1; refine eq_refl x}
 end;
 
-opaque symbol ¬=_irrefl t (x : τ t) : π (¬ (x = x) = ⊥) ≔
+opaque symbol ¬refl=⊥ t (x : τ t) : π (¬ (x = x) = ⊥) ≔
 begin
   assume t x;
   refine propExt (¬ (x = x)) ⊥ _ _
@@ -300,7 +300,7 @@ begin
   assume x; rewrite .[x in x = _] (=_sym [o]); refine =⊤ x
 end;
 
-opaque symbol ¬=⊤ x : π (¬(x = ⊤) = ¬ x) ≔
+opaque symbol ≠⊤ x : π (¬(x = ⊤) = ¬ x) ≔
 begin
   assume x;
   refine propExt (¬(x = ⊤)) (¬ x) _ _
@@ -314,9 +314,9 @@ begin
      refine h1 x_true}
 end;
 
-opaque symbol ¬⊤= x : π (¬(⊤ = x) = ¬ x) ≔
+opaque symbol ⊤≠ x : π (¬(⊤ = x) = ¬ x) ≔
 begin
-  assume x; rewrite .[x in (¬ x) = _] (=_sym [o]); refine ¬=⊤ x
+  assume x; rewrite .[x in (¬ x) = _] (=_sym [o]); refine ≠⊤ x
 end;
 
 opaque symbol =⊥ x : π ((x = ⊥) = ¬ x) ≔
@@ -336,7 +336,7 @@ begin
   assume x; rewrite .[x in x = _] (=_sym [o]); refine  =⊥ x
 end;
 
-opaque symbol  ¬=⊥ x : π (¬ (x = ⊥) = x) ≔
+opaque symbol ≠⊥ x : π (¬ (x = ⊥) = x) ≔
 begin
   assume x;
   refine propExt (¬(x = ⊥)) x _ _
@@ -355,36 +355,14 @@ begin
    refine (ind_eq (eq_sym eq_x_⊥) (λ z, z)) h2}
 end;
 
-opaque symbol ¬⊥= x : π (¬ (⊥ = x) = x) ≔
+opaque symbol ⊥≠ x : π (¬ (⊥ = x) = x) ≔
 begin
-  assume x; rewrite .[x in (¬ x) = _] (=_sym [o]); refine ¬=⊥ x;
+  assume x; rewrite .[x in (¬ x) = _] (=_sym [o]); refine ≠⊥ x;
 end;
-
 
 // Simplifications on Equalities with negations
 
-opaque symbol neg=⊤ x : π ((¬ x = ⊤) = ¬ x) ≔
-begin
-  assume x;
-  symmetry;
-  refine propExt (¬ x) (¬ x = ⊤) _ _
-    {assume h1;
-     refine propExt (¬ x) ⊤ _ _
-        {assume h2; refine ⊤ᵢ}
-        {assume h2; refine h1}}
-    {assume h1;
-     have H1: π(¬ x = ⊤) → π(¬ x)
-       {assume h2;
-        refine (ind_eq h2 (λ z, z)) ⊤ᵢ};
-     refine H1 h1}
-end;
-
-opaque symbol ⊤=neg x : π ((⊤ = ¬ x) = ¬ x) ≔
-begin
-  assume x; rewrite .[x in x = _] (=_sym [o]); refine neg=⊤ x
-end;
-
-opaque symbol ¬neg=⊤ x : π (¬(¬ x = ⊤) = x) ≔
+opaque symbol ¬≠⊤ x : π (¬(¬ x = ⊤) = x) ≔
 begin
   assume x;
   symmetry;
@@ -402,12 +380,12 @@ begin
          refine ⊥ₑ (h1 H1)}}
 end;
 
-opaque symbol ¬⊤neg= x : π (¬(⊤ = ¬ x) = x) ≔
+opaque symbol ⊤≠¬ x : π (¬(⊤ = ¬ x) = x) ≔
 begin
-  assume x; rewrite .[x in ¬ x = _] (=_sym [o]); refine ¬neg=⊤ x
+  assume x; rewrite .[x in ¬ x = _] (=_sym [o]); refine ¬≠⊤ x
 end;
 
-opaque symbol neg=⊥ x : π ((¬ x = ⊥) = x) ≔
+opaque symbol ¬=⊥ x : π ((¬ x = ⊥) = x) ≔
 begin
   assume x;
   refine propExt (¬ x = ⊥) x _ _
@@ -419,20 +397,20 @@ begin
        {assume h2; refine ⊥ₑ h2}}
 end;
 
-opaque symbol ⊥=neg x : π ((⊥ = ¬ x ) = x) ≔
+opaque symbol ⊥=¬ x : π ((⊥ = ¬ x ) = x) ≔
 begin
-  assume x; rewrite .[x in x = _] (=_sym [o]); refine neg=⊥ x
+  assume x; rewrite .[x in x = _] (=_sym [o]); refine ¬=⊥ x
 end;
 
-opaque symbol ¬neg=⊥ x : π (¬(¬ x = ⊥) = ¬ x) ≔
+opaque symbol ¬≠⊥ x : π (¬(¬ x = ⊥) = ¬ x) ≔
 begin
   assume x;
-  refine ind_eq (polarity_switch (¬ x = ⊥) x) (λ z, z) (neg=⊥ x);
+  refine ind_eq (polarity_switch (¬ x = ⊥) x) (λ z, z) (¬=⊥ x);
 end;
 
 opaque symbol ¬⊥=neg x : π (¬(⊥ = ¬ x) = ¬ x) ≔
 begin
-  assume x; rewrite .[x in ¬ x = _] (=_sym [o]); refine ¬neg=⊥ x
+  assume x; rewrite .[x in ¬ x = _] (=_sym [o]); refine ¬≠⊥ x
 end;
 
 

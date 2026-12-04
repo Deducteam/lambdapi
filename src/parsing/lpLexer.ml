@@ -67,6 +67,7 @@ type token =
   | INDUCTIVE
   | INFIX
   | INJECTIVE
+  | INSTANCE
   | LET
   | LIA_FIND
   | NOTATION
@@ -99,6 +100,7 @@ type token =
   | TRY
   | TYPE_QUERY
   | TYPE_TERM
+  | TYPECLASS
   | UNIF_RULE
   | VERBOSE
   | WHY3
@@ -353,6 +355,7 @@ let rec token ~allow_rocq_syntax lb =
   | "inductive" -> INDUCTIVE
   | "infix" -> INFIX
   | "injective" -> INJECTIVE
+  | "instance" -> INSTANCE
   | "left" -> SIDE(Pratter.Left)
   | "let" -> LET
   | "lia_find" -> LIA_FIND
@@ -388,6 +391,7 @@ let rec token ~allow_rocq_syntax lb =
   | "symmetry" -> SYMMETRY
   | "try" -> TRY
   | "type" -> TYPE_QUERY
+  | "typeclass" -> TYPECLASS
   | "TYPE" -> TYPE_TERM
   | "unif_rule" -> UNIF_RULE
   | "verbose" -> VERBOSE

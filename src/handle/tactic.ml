@@ -43,7 +43,7 @@ let add_axiom : Sig_state.t -> popt -> meta -> sym =
     (* We ignore the new ss returned by Sig_state.add_symbol: axioms do not
        need to be in scope. *)
     snd (Sig_state.add_symbol ss
-           Public Defin Eager true id pos !(m.meta_type) [] None)
+           Public Defin Eager true id pos !(m.meta_type) [] false false None)
   in
   (* Create the value which will be substituted for the metavariable. This
      value is [sym x0 ... xn] where [xi] are variables that will be
@@ -75,21 +75,22 @@ let tac_admit: Sig_state.t -> popt -> proof_state -> goal_typ -> proof_state =
   fun ss sym_pos ps gt ->
   admit_meta ss sym_pos gt.goal_meta; remove_solved_goals ps
 
-(** [tac_solve pos ps] tries to simplify the unification goals of the proof
-   state [ps] and fails if constraints are unsolvable. *)
-let tac_solve : popt -> proof_state -> proof_state = fun pos ps ->
+(** [tac_solve pos ss ps] tries to simplify the unification goals of the proof
+   state [ps] with help from the typeclass solver of [ss] and fails
+   if constraints are unsolvable. *)
+let tac_solve : popt -> Sig_state.t -> proof_state -> proof_state =
+  fun pos ss ps ->
   if Logger.log_enabled() then log "tac_solve";
   (* convert the proof_state into a problem *)
   let gs_typ, gs_unif = List.partition is_typ ps.proof_goals in
   let p = new_problem() in
   let add_meta ms = function
-    | Unif _ -> ms
+    | Unif _ -> assert false
     | Typ gt -> MetaSet.add gt.goal_meta ms
   in
   p := {!p with metas = List.fold_left add_meta MetaSet.empty gs_typ
               ; to_solve = List.rev_map get_constr gs_unif};
-  (* try to solve the problem *)
-  if not (Unif.solve_noexn p) then
+  if not (Elpi_handle.solve_with_tc [] ss pos p) then
     fatal pos "Unification goals are unsatisfiable.";
   (* compute the new list of goals by preserving the order of initial goals
      and adding the new goals at the end *)
@@ -114,10 +115,9 @@ let tac_solve : popt -> proof_state -> proof_state = fun pos ps ->
   {ps with proof_goals}
 
 (** [tac_refine pos ps gt gs p t] refines the typing goal [gt] with [t]. *)
-let tac_refine : ?check:bool ->
-      popt -> proof_state -> goal_typ -> goal list -> problem -> term
-      -> proof_state =
-  fun ?(check=true) pos ps gt gs p t ->
+let tac_refine : ?check:bool -> popt -> Sig_state.t -> proof_state ->
+  goal_typ -> goal list -> problem -> term -> proof_state =
+  fun ?(check=true) pos ss ps gt gs p t ->
   if Logger.log_enabled () then log "tac_refine %a" term t;
   let c = Env.to_ctxt gt.goal_hyps in
   (* Check that [t] has the required type. *)
@@ -135,7 +135,7 @@ let tac_refine : ?check:bool ->
     log (Color.gre "%a ≔ %a") meta gt.goal_meta term t;
   LibMeta.set p gt.goal_meta (bind_mvar (Env.vars gt.goal_hyps) t);
   (* Convert the metas and constraints of [p] not in [gs] into new goals. *)
-  tac_solve pos {ps with proof_goals = add_goals_of_problem p gs}
+  tac_solve pos ss {ps with proof_goals = add_goals_of_problem p gs}
 
 (** [ind_data t] returns the [ind_data] structure of [s] if [t] is of the
    form [s t1 .. tn] with [s] an inductive type. Fails otherwise. *)
@@ -160,8 +160,9 @@ let ind_data : popt -> Env.t -> term -> Sign.ind_data = fun pos env a ->
 
 (** [tac_induction pos ps gt] tries to apply the induction tactic on the
    typing goal [gt]. *)
-let tac_induction : popt -> proof_state -> goal_typ -> goal list
-    -> proof_state = fun pos ps ({goal_type;goal_hyps;_} as gt) gs ->
+let tac_induction : popt -> Sig_state.t -> proof_state -> goal_typ ->
+  goal list -> proof_state =
+  fun pos ss ps ({goal_type;goal_hyps;_} as gt) gs ->
   let ctx = Env.to_ctxt goal_hyps in
   match Eval.whnf ctx goal_type with
   | Prod(a,_) ->
@@ -177,7 +178,7 @@ let tac_induction : popt -> proof_state -> goal_typ -> goal list
         List.rev (List.init n fresh_meta)
       in
       let t = add_args (mk_Symb ind.ind_prop) metas in
-      tac_refine pos ps gt gs p t
+      tac_refine pos ss ps gt gs p t
   | _ ->
       let ids = Ctxt.names ctx in let term = term_in ids in
       fatal pos "[%a] is not a product." term goal_type
@@ -227,6 +228,7 @@ type tactic =
   | T_symmetry
   | T_try
   | T_why3
+  | T_with_goal
 
 type config = (string,tactic) Hashtbl.t
 
@@ -265,6 +267,7 @@ let get_config (ss:Sig_state.t) (pos:Pos.popt) : config =
   add "symmetry" T_symmetry;
   add "try" T_try;
   add "why3" T_why3;
+  add "with_goal" T_with_goal;
   t
 
 (** [p_term pos t] converts the term [t] into a p_term at position [pos]. *)
@@ -299,7 +302,7 @@ let p_term (ss:Sig_state.t) (pos:popt): int StrMap.t -> term -> p_term =
         let (x,b),idmap' = Print.safe_unbind idmap b in
         let id = Pos.make pos (base_name x) in
         P_LLet(id,[],Some(term idmap a),term idmap t,term idmap' b)
-    | Meta _ -> P_Wild
+    | (Meta _ | Plac _) -> P_Wild
     | _ -> fatal pos "Unhandled term expression: %a." Print.term t
   in term
 
@@ -480,6 +483,11 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             | T_try, [t] -> ps, mk(P_tac_try(tac_eval t))
             | T_try, _ -> assert false
             | T_why3, _ -> ps, mk(P_tac_why3 None)
+            | T_with_goal, [l;t] ->
+                ps, mk (P_tac_with_goal (p_term l,p_term t))
+            | T_with_goal, [t] ->
+                ps, mk (P_tac_with_goal (P.wild,p_term t))
+            | T_with_goal, _ -> assert false
           with Not_found ->
             fatal pos "Unhandled tactic expression: %a." term t
         end
@@ -513,7 +521,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
         | Some g -> {ps with proof_goals = g :: gs}
         | None -> fatal pos "Could not simplify the goal."
       end
-  | P_tac_solve -> tac_solve pos ps
+  | P_tac_solve -> tac_solve pos ss ps
   | P_tac_focus n ->
       let n = int_of_string n in
       if n < 2 || n > List.length ps.proof_goals then
@@ -534,7 +542,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
   let assume idopts =
     match idopts with
     | [] -> ps
-    | _ -> tac_refine pos ps gt gs (new_problem())
+    | _ -> tac_refine pos ss ps gt gs (new_problem())
              (scope (P.abst_list idopts P.wild))
   in
   (* Function for checking that an identifier is not already in use. *)
@@ -577,7 +585,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
         | Some (_, a) -> LibTerm.count_products Eval.whnf c a
       in
       let t = scope (P.appl_wild pt n) in
-      tac_refine pos ps gt gs (new_problem()) t
+      tac_refine pos ss ps gt gs (new_problem()) t
   | P_tac_assume idopts ->
       (* Check that no idopt is None. *)
       if List.exists ((=) None) idopts then
@@ -595,7 +603,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
       let idbody = Pos.make pos (P_Iden(varg,false)) in
       let id =  Pos.make pos (P_Abst(vparam,idbody)) in
       let pt = Pos.make pos (P_Appl(id,Pos.make pos P_Wild)) in
-      tac_refine pos ps gt gs (new_problem()) (scope pt)
+      tac_refine pos ss ps gt gs (new_problem()) (scope pt)
   | P_tac_generalize {elt=id; pos=idpos} ->
       (* From a goal [e1,id:a,e2 ⊢ ?[e1,id,e2] : u], generate a new goal [e1 ⊢
          ?m[e1] : Π id:a, Π e2, u], and refine [?[e]] with [?m[e1] id e2]. *)
@@ -611,7 +619,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             List.fold_left (fun t (_,(v,_,_)) -> mk_Appl(t, mk_Vari v))
               me1 (x :: List.rev e2)
           in
-          tac_refine pos ps gt gs p t
+          tac_refine pos ss ps gt gs p t
         with Not_found -> fatal idpos "Unknown hypothesis %a." uid id;
       end
   | P_tac_first_hyp pt ->
@@ -650,7 +658,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
         let m2 = LibMeta.fresh p (Env.to_prod env' gt.goal_type) (n+1) in
         let ts = Env.to_terms env in
         let u = mk_Meta (m2, Array.append ts [|mk_Meta (m1, ts)|]) in
-        tac_refine pos ps gt gs p u
+        tac_refine pos ss ps gt gs p u
       end
   | P_tac_assumption ->
     let idmap = get_names g in
@@ -689,43 +697,8 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             end else fatal pos "The unification constraints for %a \
                             to be typable are not satisfiable." term t
       end
-  | P_tac_induction -> tac_induction pos ps gt gs
-  | P_tac_lia_find ->
-    Abstract.lia_init ss pos;
-    let lh = List.filter_map Abstract.get_arith gt.goal_hyps in
-    let ctrs = Abstract.mk_ctrs lh in
-    if Logger.log_enabled () then
-      log "Lia find: %a" Solver.PRT.ctl
-        (List.map (fun (_,_,_,(k,c)) -> (k,c)) ctrs);
-    let cert = Solver.solve_system
-        (List.map (fun (_,_,_,(k,c)) -> (k,c)) ctrs) in
-    let cert = match cert with
-      | None -> fatal pos "lia failed - no coeffs"
-      | Some c -> c in
-    if Logger.log_enabled () then
-        log "lia find: %a" (Array.pp Base.int ",") cert;
-    let as_int k = scope (Pos.make None (P_NLit([], string_of_int k))) in
-    let prf = mk_Symb (Builtin.get ss pos [] "Prf") in
-    let scaled = List.filteri_map
-        (fun i (h,l,r,_) ->
-           let k = cert.(i) in
-           if k = 0 then None
-           else Some (Abstract.scale (as_int k) l r h)) ctrs in
-    let lrl =
-      match scaled with
-        [] -> fatal pos "lia failed with no hyps"
-      | [h] -> h
-      | h::t -> List.fold_left Abstract.le_add2 h t in
-    let left,right,lemma = Abstract.le_sub lrl in
-    let h = new_var "_h" in
-    let xp = Abstract.mk_le left right in
-    let pb = new_problem() in
-    let nt = mk_Arro(mk_Appl(prf, xp), gt.goal_type) in
-    let args = Env.to_prod env nt and n = List.length env in
-    let ng = mk_Meta(LibMeta.fresh pb args n, Env.to_terms env) in
-    let u = mk_Abst (nt, bind_var h (mk_Appl (mk_Vari h,lemma))) in
-    tac_refine pos ps gt gs pb (mk_Appl (u,ng))
-  | P_tac_refine pt -> tac_refine pos ps gt gs (new_problem()) (scope pt)
+  | P_tac_induction -> tac_induction pos ss ps gt gs
+  | P_tac_refine pt -> tac_refine pos ss ps gt gs (new_problem()) (scope pt)
   | P_tac_refl ->
       begin
         let cfg = Rewrite.get_eq_config ss pos in
@@ -739,7 +712,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             let cfg = Rewrite.get_eq_config ss pos in
             let (a,l,_),_ = Rewrite.get_eq_data cfg pos gt.goal_type in
             let prf = add_args (mk_Symb cfg.symb_refl) [a; l] in
-            tac_refine pos ps gt gs (new_problem()) prf
+            tac_refine pos ss ps gt gs (new_problem()) prf
       end
   | P_tac_remove ids ->
       (* Remove hypothesis [id] in goal [g]. *)
@@ -796,7 +769,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
   | P_tac_rewrite(l2r,pat,eq) ->
       let pat = Option.map (Scope.scope_rwpatt ss env) pat in
       let p = new_problem() in
-      tac_refine pos ps gt gs p
+      tac_refine pos ss ps gt gs p
         (Rewrite.rewrite ss p pos gt l2r pat (scope eq))
   | P_tac_sym ->
       let cfg = Rewrite.get_eq_config ss pos in
@@ -809,7 +782,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
         (* The proofterm is [eqind a r l M (λx,eq a l x) (refl a l)]. *)
         Rewrite.swap cfg a r l meta_term
       in
-      tac_refine pos ps gt gs p prf
+      tac_refine pos ss ps gt gs p prf
   | P_tac_why3 cfg ->
       begin
         let ids = get_prod_ids env false gt.goal_type in
@@ -820,6 +793,25 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             Why3_tactic.handle ss pos cfg gt; tac_admit ss sym_pos ps gt
         | _ -> assert false
       end
+  | P_tac_with_goal (l,t) ->
+      let l = scope l in
+      let sym_univ = Builtin.get ss pos [] "Univ" in
+      let ul = mk_Appl (mk_Symb sym_univ, l) in
+      let sym_eta = Builtin.get ss pos [] "Type" in
+      let etal a = mk_Appl(mk_Appl(mk_Symb sym_eta,l),a) in
+      let p = new_problem() in
+      let m = LibMeta.fresh p (Env.to_prod env ul) (List.length env) in
+      let tm = mk_Meta(m,Env.to_terms env) in
+      let etalm = etal tm in
+      if Logger.log_enabled() then log "WITH_GOAL %a" term etalm;
+      let c = (ctxt g, etalm, gt.goal_type) in
+      p := {!p with to_solve = c::!p.to_solve};
+      if not (Unif.solve_noexn p) || !p.unsolved <> [] || !p.to_solve <> []
+      then fatal pos "Cannot unify (%a) with (%a)"
+          term etalm term gt.goal_type;
+      let t = scope t in
+      let ps,t = p_tactic ps g env pos (mk_Appl(t,tm)) in
+      handle ps t
   | P_tac_try t ->
       begin try handle ps t with Fatal _ -> ps end
   | P_tac_orelse(t1,t2) ->
