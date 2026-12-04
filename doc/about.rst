@@ -51,14 +51,14 @@ Some bibliographic references
   Thiré, LMCS 19(1), 2023.
   
 - `The New Rewriting Engine of Dedukti
-   <https://doi.org/10.4230/LIPIcs.FSCD.2020.35>`__, Gabriel Hondet
-   and Frédéric Blanqui, FSCD 2020.
+  <https://doi.org/10.4230/LIPIcs.FSCD.2020.35>`__, Gabriel Hondet
+  and Frédéric Blanqui, FSCD 2020.
 
 - `Dedukti: a Logical Framework based on the λΠ-Calculus Modulo Theory
-   <https://inria.hal.science/hal-04281492>`__, Ali Assaf, Guillaume
-   Burel, Raphaël Cauderlier , David Delahaye, Gilles Dowek, Catherine
-   Dubois, Frédéric Gilbert, Pierre Halmagrand, Olivier Hermant, and
-   Ronan Saillard, 2016.
+  <https://inria.hal.science/hal-04281492>`__, Ali Assaf, Guillaume
+  Burel, Raphaël Cauderlier , David Delahaye, Gilles Dowek, Catherine
+  Dubois, Frédéric Gilbert, Pierre Halmagrand, Olivier Hermant, and
+  Ronan Saillard, 2016.
 
 -  `Typechecking in the λΠ-Calculus Modulo: Theory and
    Practice <https://hal.inria.fr/tel-01299180>`__, Ronan Saillard. PhD
@@ -70,8 +70,8 @@ Some bibliographic references
    Tassi, TPHOL 2009.
 
 - `Definitions by rewriting in the Calculus of Constructions
-   <https://doi.org/10.1017/S0960129504004426>`__, Frédéric Blanqui,
-   MSCS 15(1):37-92, 2005.
+  <https://doi.org/10.1017/S0960129504004426>`__, Frédéric Blanqui,
+  MSCS 15(1):37-92, 2005.
 
 -  More papers can be found
    `here <https://haltools.inria.fr/Public/afficheRequetePubli.php?labos_exp=deducteam&CB_auteur=oui&CB_titre=oui&CB_identifiant=oui&CB_article=oui&langue=Anglais&tri_exp=annee_publi&tri_exp2=typdoc&tri_exp3=date_publi&ordre_aff=TA&Fen=Aff&css=../css/VisuRubriqueEncadre.css>`__.

@@ -169,7 +169,7 @@ Finaly, here is an example of strictly-positive inductive type:
 ---------------
 
 The command ``instance`` declares as typeclass instance (see
-:ref:`typeclass_modifiers`) a previously defined symbol.
+:ref:`typeclass modifiers <typeclass_modifiers>`) a previously defined symbol.
 
 Note that an instance declared in another module is activated only if
 the corresponding module is open.
@@ -594,7 +594,7 @@ commands :ref:`notation` and :ref:`builtin`.
 ---------------
 
 The command ``typeclass`` declares as typeclass (see
-:ref:`typeclass_modifiers`) a previously defined symbol.
+:ref:`typeclass modifiers <typeclass_modifiers>`) a previously defined symbol.
 
 ::
 
