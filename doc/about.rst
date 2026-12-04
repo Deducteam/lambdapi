@@ -41,6 +41,7 @@ Here are some of the features of Lambdapi:
 - the possibility of calling external automated provers
 - a command is provided for automatically generating an induction principle for (mutually defined) strictly-positive inductive types
 - Lambdapi can call external provers for checking the confluence and termination of user-defined rewriting rules by translating them to the `XTC <https://github.com/TermCOMP/TPDB/blob/master/xml/xtc.xsd>`__ and `HRS <http://project-coco.uibk.ac.at/problems/hrs.php>`__ formats used in the termination and confluence competitions
+- Finally, Lambdapi can translate Dedukti and Lambdapi files to Lean and Rocq
 
 Some bibliographic references
 -----------------------------

@@ -15,16 +15,21 @@
  (name lambdapi)
  (synopsis "Proof assistant for the λΠ-calculus modulo rewriting")
  (description
+
 "Lambdapi is an interactive proof assistant for the λΠ-calculus modulo
-rewriting. It can call external automated theorem provers via Why3.
-The user manual is on https://lambdapi.readthedocs.io/.
-A standard library and other developments are available on
-https://github.com/Deducteam/opam-lambdapi-repository/. An extension
-for Emacs is available on MELPA. An extension for VSCode is available
-on the VSCode Marketplace. Lambdapi can read Dedukti files. It
-includes checkers for local confluence and subject reduction. It also
-provides commands to export Lambdapi files to other formats or
-systems: Dedukti, Rocq, HRS, CPF.")
+rewriting. Lambdapi files use the \".lp\" file extension. The user
+manual is on https://lambdapi.readthedocs.io/. Lambdapi developments,
+including the standard library, can be installed by using the Opam
+repository https://github.com/Deducteam/opam-lambdapi-repository/. An
+extension for Emacs is available on MELPA. An extension for VSCode is
+available on the VSCode Marketplace. Lambdapi features implicit
+arguments, coercions, typeclasses, unification hints, a local
+confluence checker and a subject-reduction checker. Proof tactics can
+be defined by using rewriting rules. Lambdapi can also call external
+automated theorem provers via Why3. Finally, Lambdapi can read Dedukti
+files, and translate Dedukti and Lambdapi files to CPF, Dedukti, HRS,
+Lambdapi, Lean and Rocq.")
+
  (depends
   (ocaml (>= 4.14))
   (dream-pure (>= 1.0.0))
