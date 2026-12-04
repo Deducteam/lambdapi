@@ -157,7 +157,14 @@ let eq_alpha =
     | Prod(a1,b1), Prod(a2,b2)
     | Abst(a1,b1), Abst(a2,b2) ->
         eq a1 a2; let _,b1,b2 = Term.unbind2 b1 b2 in eq b1 b2
-    | Appl(a1,b1), Appl(a2,b2) -> eq a1 a2; eq b1 b2
+    | Appl(a1,b1), Appl(a2,b2) ->
+        (match get_args a1, get_args a2 with
+         | (Symb f,[_]),(Symb g,[_]) when f==g && is_ac f ->
+             let al = get_ac f a in
+             let bl = get_ac f b in
+             if List.length al <> List.length bl then raise Exit;
+             List.iter2 eq al bl
+         | _ -> eq a1 a2; eq b1 b2)
     | Meta(m1,a1), Meta(m2,a2) when m1 == m2 -> Array.iter2 eq a1 a2
     | LLet(a1,t1,u1), LLet(a2,t2,u2) ->
         eq a1 a2; eq t1 t2; let _,u1,u2 = Term.unbind2 u1 u2 in eq u1 u2

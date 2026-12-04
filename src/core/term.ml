@@ -315,6 +315,14 @@ let is_private : sym -> bool = fun s -> s.sym_expo = Privat
 let is_modulo : sym -> bool = fun s ->
   match s.sym_prop with Assoc _ | Commu | AC _ -> true | _ -> false
 
+(** [is_c s] tells whether the symbol [s] is commutative. *)
+let is_c : sym -> bool = fun s ->
+  match s.sym_prop with Commu -> true | _ -> false
+
+(** [is_ac s] tells whether the symbol [s] is associative commutative. *)
+let is_ac : sym -> bool = fun s ->
+  match s.sym_prop with AC _ -> true | _ -> false
+
 (** Sets and maps of symbols. *)
 module Sym = struct
   type t = sym
@@ -354,6 +362,8 @@ let mk_left_comb : sym -> term -> term list -> term = fun s ->
    t3)]. *)
 let mk_right_comb : sym -> term list -> term -> term = fun s ->
   List.fold_right (mk_bin s)
+
+let mk_Appl : term * term -> term = fun (t, u) -> Appl(t, u)
 
 (** Printing functions for debug. *)
 let var : var pp = fun ppf (i,n) -> out ppf "%s%d" n i
@@ -528,10 +538,10 @@ and right_aliens : sym -> term -> term list = fun s ->
 
 (** [mk_Appl t u] puts the application of [t] to [u] in canonical form wrt C
    or AC symbols. *)
-and mk_Appl : term * term -> term = fun (t, u) ->
-  (*if Logger.log_enabled () then
-    log "mk_Appl(%a, %a)" term t term u;*)
-  let r =
+(*and mk_Appl : term * term -> term = fun (t, u) ->
+  (* if Logger.log_enabled () then
+    log "mk_Appl(%a, %a)" term t term u;
+  let r = *)
   match get_args t with
   | Symb s, [t1] ->
       begin
@@ -550,11 +560,11 @@ and mk_Appl : term * term -> term = fun (t, u) ->
             in mk_right_comb s vs v
         | _ -> Appl (t, u)
       end
-  | _ -> Appl (t, u)
-  in
-  (*if Logger.log_enabled () then
-    log "mk_Appl(%a, %a) = %a" term t term u term r;*)
-  r
+  | _ -> Appl (t, u)*)
+  (* in
+  if Logger.log_enabled () then
+    log "mk_Appl(%a, %a) = %a" term t term u term r;
+  r *)
 
 (* unit test *)
 let _ =
@@ -865,10 +875,6 @@ let mk_Plac b = Plac b
 let mk_TRef x = TRef x
 let mk_LLet (a,t,b) = LLet (a,t,b)
 
-(** [mk_Appl_not_canonical t u] builds the non-canonical (wrt. C and AC
-   symbols) application of [t] to [u]. WARNING: to use only in Sign.link. *)
-let mk_Appl_not_canonical : term * term -> term = fun (t, u) -> Appl(t, u)
-
 (** [add_args t args] builds the application of the {!type:term} [t] to a list
     arguments [args]. When [args] is empty, the returned value is (physically)
     equal to [t]. *)
@@ -885,6 +891,67 @@ let add_args_map : term -> (term -> term) -> term list -> term = fun t f ts ->
   | Symb s, _ when is_modulo s ->
     List.fold_left (fun t u -> mk_Appl(t, f u)) t ts
   | _ -> List.fold_left (fun t u -> Appl(t, f u)) t ts
+
+
+(** {1 Simple term manipulations related to AC *)
+
+(** switch on associativy side of a symbol. Uses labels to
+    be more explicit. *)
+let on_ac_side s ~(left:'a->'b) ~(right:'a->'b) (x:'a) : 'b =
+  match s.sym_prop with
+  | AC true(*Left*) -> left x
+  | AC false(*Right*) -> right x
+  | _ -> assert false
+
+(** [app2 s t1 t2] builds the application of [s] to [t1] and [t2]. *)
+let app2 s t1 t2 = mk_Appl(mk_Appl(mk_Symb s, t1), t2)
+
+(** [get_ac f t] destruct [t] as an iterated application of an associative
+    symbol [f]. It does not take the associativity (left or right) to
+    decompose the term. So it applies associativity on the fly.
+    The elements of the list are not of the form [f t1 t2], and the
+    order of arguments is respected (leftmost on top of the list). *)
+let get_ac f t =
+  let rec aliens acc ts =
+    match ts with
+    | [] -> List.rev acc
+    | t::ts -> aux acc t ts
+  and aux acc t ts =
+    match get_args t with
+    | Symb g, [u1;u2] when g == f -> aux acc u1 (u2::ts)
+    | _ -> aliens (t::acc) ts in
+  aux [] t []
+
+(** [left_comb (+) [t1;t2;t3]] generates [((t1+t2)+t3)]. *)
+let left_comb s =
+  let rec comb acc ts =
+    match ts with
+    | [] -> acc
+    | t::ts -> comb (app2 s acc t) ts
+  in
+  function
+  | [] -> assert false
+  | t::ts -> comb t ts
+
+(** [right_comb (+) [t1;t2;t3]] generates [(t1+(t2+t3))]. *)
+let right_comb s =
+  let rec comb ts acc =
+    match ts with
+    | [] -> acc
+    | t::ts -> comb ts (app2 s t acc)
+  in
+  fun ts ->
+  match List.rev ts with
+  | [] -> assert false
+  | t::ts -> comb ts t
+
+(** [add_ac s ts] computes the comb obtained by applying [s] to [ts],
+    taking the associtivity of [s] into account. So it is not an exact
+    inverse of [get_ac]. It is true that [get_ac s (add_ac s l)] is
+    equal to [l] (up to unfolding), [add_ac s (get_ac s t)] is the
+    associative normal form of [t]. *)
+let add_ac s =
+  on_ac_side s ~left:left_comb ~right:right_comb s
 
 (** Patt substitution. *)
 let subst_patt : mbinder option array -> term -> term = fun env ->
