@@ -168,8 +168,8 @@ Finaly, here is an example of strictly-positive inductive type:
 ``instance``
 ---------------
 
-The command ``instance`` allows to declare as typeclass instance
-(see **Typeclass modifiers**) a previously defined symbol.
+The command ``instance`` declares as typeclass instance (see
+:ref:`typeclass_modifiers`) a previously defined symbol.
 
 Note that an instance declared in another module is activated only if
 the corresponding module is open.
@@ -504,6 +504,8 @@ the system with additional information on its properties and behavior.
     canonical term headed by ``f`` is of the form ``f t₁ (f t₂ (f t₃ …
     tₙ) … )``. Moreover, in both cases, we have ``t₁ ≤ t₂ ≤ … ≤ tₙ``.
 
+.. _typeclass_modifiers:
+
 - **Typeclass modifiers** add rules to the typeclass solver.
 
   - ``typeclass``: ``typeclass symbol f:A`` declares ``f`` as a typeclass. ``f`` must be of type ``T → TYPE`` for some type ``T``.
@@ -591,9 +593,8 @@ commands :ref:`notation` and :ref:`builtin`.
 ``typeclass``
 ---------------
 
-The command ``typeclass`` allows to declare as typeclass (see **Typeclass modifiers**)
-a previously defined symbol. This command's effects are only passed through **open**,
-not **require**.
+The command ``typeclass`` declares as typeclass (see
+:ref:`typeclass_modifiers`) a previously defined symbol.
 
 ::
 
