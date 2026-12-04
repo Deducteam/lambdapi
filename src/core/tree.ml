@@ -288,18 +288,7 @@ module CM = struct
     | Type
     | Symb(_) -> true
 
-  let is_ac : sym -> bool = fun s ->
-    match s.sym_prop with AC _ -> true | _ -> false
-  let get_ac f t =
-    let rec aliens acc ts =
-      match ts with
-      | [] -> List.rev acc
-      | t::ts -> aux acc t ts
-    and aux acc t ts =
-      match get_args t with
-      | Symb g, [u1;u2] when g == f -> aux acc u1 (u2::ts)
-      | _ -> aliens (t::acc) ts in
-    aux [] t []
+  (** Rules *)
   let fix_ac_arity s r =
     let al = List.flatten (List.map (get_ac s) r.lhs) in
     {r with lhs = al; arity = List.length al}

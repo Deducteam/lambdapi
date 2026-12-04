@@ -34,7 +34,6 @@ let log_snf = log_snf.pp
 
 (** Logging function for conversion. *)
 let log_conv = Logger.make 'c' "conv" "conversion"
-let _ = Ac.conv_logger := log_conv (* AC reuses conv logger *)
 let log_conv = log_conv.pp
 
 (** Logging function for rewriting. *)
@@ -69,8 +68,8 @@ let snf : (term -> term) -> (term -> term) = fun whnf ->
     iflog(lazy(log_snf "whnf = %a" term t));
     match get_args t with
     | Symb s,[_;_] when is_ac s ->
-        let al = Ac.get_ac s t in
-        Ac.add_ac s (List.map snf al)
+        let al = get_ac s t in
+        add_ac s (List.map snf al)
     | h,args ->
         add_args_map (snf_head h) snf args
   and snf_head t =
@@ -134,16 +133,20 @@ end
 
 type config = Config.t
 
-(** [eq_modulo whnf a b] tests the convertibility of [a] and [b] using
-    [whnf]. *)
-let _eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
-  fun whnf ->
+(** [eq_modulo norm a b] tests the convertibility of [a] and [b] by comparing
+    their [norm] forms. *)
+let eq_modulo :
+      bool -> (config -> term -> term) -> config -> term -> term -> bool =
+  fun eta_eq norm ->
   let rec eq : config -> (term * term) list -> unit = fun cfg l ->
     match l with
     | [] -> ()
     | (a,b)::l ->
-    iflog(lazy(log_conv "eq: %a ≡ %a" term a term b));
+    iflog(lazy(log_conv "eq_modulo %a ≡ %a %a"
+        term a term b (D.list (D.pair term term)) l));
+    (* We first check equality modulo alpha. *)
     if LibTerm.eq_alpha a b then eq cfg l else
+    (* Secondly, we check  equality modulo config *)
     let a = Config.unfold cfg a and b = Config.unfold cfg b in
     match a, b with
     | LLet(_,t,u), _ ->
@@ -175,8 +178,24 @@ let _eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
       | ((Vari _|Meta _|Prod _|Abst _), Symb f)) when is_constant f ->
       raise Exit
     | _ ->
-    let a = whnf cfg a and b = whnf cfg b in
-    iflog(lazy(log_conv "whnf: %a ≡ %a" term a term b));
+    (* Thirdly, we normalize both sides *)
+    let a = norm cfg a and b = norm cfg b in
+    iflog(lazy(
+      log_conv "eq_modulo after norm %a ≡ %a" term a term b));
+    (* ... and check whether they are AC equal expressions *)
+    match get_args a, get_args b with
+    | (Symb f,[_;_]),(Symb g,[_;_]) when f==g && is_ac f ->
+        let al = get_ac f a in
+        let bl = get_ac f b in
+        iflog(lazy(log_conv (Color.yel "AC eq lists?:\n  %a\n  %a")
+                     (D.list term) al (D.list term) bl));
+        if List.length al <> List.length bl then raise Exit;
+        (* Here, we could avoid re-reducing the terms of al and bl *)
+        eq cfg (List.rev_append2 al bl l)
+    (* Non-AC case *)
+    | (a,astk),(b,bstk) ->
+    if List.length astk <> List.length bstk then raise Exit;
+    let l = List.rev_append2 astk bstk l in
     match a, b with
     | Patt(None,_,_), _ | _, Patt(None,_,_) -> assert false
     | Patt(Some i,_,ts), Patt(Some j,_,us) ->
@@ -188,21 +207,20 @@ let _eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
     | Prod(a1,b1), Prod(a2,b2)
     | Abst(a1,b1), Abst(a2,b2) ->
       let _,b1,b2 = unbind2 b1 b2 in eq cfg ((a1,a2)::(b1,b2)::l)
-    | (Abst(_ ,b), t | t, Abst(_ ,b)) when Timed.(!eta_equality) ->
+    | (Abst(_ ,b), t | t, Abst(_ ,b)) when eta_eq(*Timed.(!eta_equality)*) ->
       let x,b = unbind b in eq cfg ((b, mk_Appl(t, mk_Vari x))::l)
     | Meta(m1,a1), Meta(m2,a2) when m1 == m2 ->
       eq cfg (if a1 == a2 then l else List.add_array2 a1 a2 l)
-    | Appl(t1,u1), Appl(t2,u2) -> eq cfg ((u1,u2)::(t1,t2)::l)
     | Bvar _, _ | _, Bvar _ -> assert false
+    | Appl _, _ | _, Appl _ -> assert false
     | _ -> raise Exit
   in
   fun cfg a b ->
-  iflog(lazy(log_conv "eq_modulo: %a ≡ %a" term a term b));
   try eq cfg [(a,b)]; true
   with Exit -> iflog(lazy(log_conv "failed")); false
 
-let eq_modulo norm cfg t = Ac.eq_modulo Timed.(!eta_equality) (norm cfg) t
-
+let eq_modulo norm cfg t =
+  eq_modulo Timed.(!eta_equality) norm cfg t
 
 (** {1 Define the main {!whnf} function that takes a {!config} as argument} *)
 let depth = Stdlib.ref 0
@@ -293,7 +311,6 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
     incr_steps "beta"; whnf_stk ac cfg (subst f u) stk
   | LLet(_,t,u), stk ->
     incr_steps "let"; whnf_stk ac cfg (subst u t) stk
-  | Symb f, stk when Ac.is_current_ac_sym ac f -> t, stk
   | (Symb s as h, stk) as r ->
     begin match Timed.(!(s.sym_def)) with
       (* The invariant that defined symbols are subject to no
@@ -303,7 +320,7 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
       if Timed.(!(s.sym_opaq)) || not cfg.Config.expand_defs then r
       else (incr_steps "delta"; whnf_stk ac cfg t stk)
     | None when not cfg.Config.rewrite -> r
-    | None when Ac.is_current_ac_sym ac s -> r
+    | None when Ac.is_current_ac_sym ac h -> r
     | None when is_ac s && List.length stk=2 ->
         Ac.ac_whnf_stk (tree_walk cfg) (fun ac -> whnf ac cfg) s stk
     | _ ->

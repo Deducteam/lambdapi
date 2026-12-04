@@ -36,32 +36,16 @@ let incr_perm() =
   incr perm;
   incr_steps "perm"
 
-let stat() =
+let _stat() =
   out Stdlib.(!Error.err_fmt)
     "ac: %d\tac_match: %d\tcmp: %d\tperm: %d\tgeneric: %d\n"
     !ac !ac_match !comp !perm !generic;
   reset()
 
-let _ = at_exit stat
-
-(** {1 Simple term manipulations related to AC *)
-
-let on_ac_side s ~(left:'a->'b) ~(right:'a->'b) (x:'a) : 'b =
-  match s.sym_prop with
-  | AC true(*Left*) -> left x
-  | AC false(*Right*) -> right x
-  | _ -> assert false
-
-let get_ac f t =
-  let rec aliens acc ts =
-    match ts with
-    | [] -> List.rev acc
-    | t::ts -> aux acc t ts
-  and aux acc t ts =
-    match get_args t with
-    | Symb g, [u1;u2] when g == f -> aux acc u1 (u2::ts)
-    | _ -> aliens (t::acc) ts in
-  aux [] t []
+(* Displaying counters when lambdapi exits. Used for performance
+   analysis.
+let _ = at_exit _stat
+*)
 
 (* Checks whether [t1] and [t2] are both AC expressions (over the same
    operation),
@@ -74,38 +58,6 @@ let get2_args_or_ac t1 t2 ~ac ~nonac =
   | (Symb f,[_;_]),(Symb g,[_;_]) when f==g && is_ac f ->
      ac f (get_ac f t1) (get_ac f t2)
   | (h1,stk1),(h2,stk2) -> nonac h1 stk1 h2 stk2
-
-
-(** [app2 s t1 t2] builds the application of [s] to [t1] and [t2]. *)
-let app2 s t1 t2 = mk_Appl(mk_Appl(mk_Symb s, t1), t2)
-
-(** [left_comb (+) [t1;t2;t3]] generates [((t1+t2)+t3)]. *)
-let left_comb s =
-  let rec comb acc ts =
-    match ts with
-    | [] -> acc
-    | t::ts -> comb (app2 s acc t) ts
-  in
-  function
-  | [] -> assert false
-  | t::ts -> comb t ts
-
-(** [right_comb (+) [t1;t2;t3]] generates [(t1+(t2+t3))]. *)
-let right_comb s =
-  let rec comb ts acc =
-    match ts with
-    | [] -> acc
-    | t::ts -> comb ts (app2 s t acc)
-  in
-  fun ts ->
-  match List.rev ts with
-  | [] -> assert false
-  | t::ts -> comb ts t
-
-(** [comb s norm ts] computes the [norm]-form of the comb obtained by applying
-    [s] to [ts]. *)
-let add_ac s =
-  on_ac_side s ~left:left_comb ~right:right_comb s
 
 
 (** {1 A total order on terms.}
@@ -181,7 +133,7 @@ let sharing_lex3f f1 f2 f3 mk a b =
       let b' = if b1==b1' && b2==b2' && b3==b3' then b else mk b1' b2' b3' in
       (cmp3, a', b')
 
-(* Left to right lexicogrpahic order on list, assuming
+(* Left to right lexicographic order on list, assuming
    lists of same length *)
 let rec flist f al bl =
   match al,bl with
@@ -325,11 +277,13 @@ let merge_list order l =
 
 (** {1 AC normalization} *)
 
+let app2 s t1 t2 = mk_Appl(mk_Appl(mk_Symb s, t1), t2)
+
 (* Determines whether [t] reduces to [f t1 t2] and call [ac], otherwise
    call [nonac] with the reduced form of [t]. *)
 let dest_ac f t ~ac ~nonac =
   (match get_args t with
-   | Symb g, [t1;t2] when f==g -> ac t1 t2
+   | h, [t1;t2] when is_symb f h -> ac t1 t2
    | _ -> nonac t)
 
 
@@ -386,11 +340,12 @@ let cfg ppf c =
   | Some s -> out ppf "-{%a}" Raw.sym s
 
 
-let is_current_ac_sym aco f =
+let is_current_ac_sym aco t =
   match aco with
-  | Some g when f==g -> true
+  | Some f -> is_symb f t
   | _ -> false
 
+type stack = term list
 
 let commu_stk norm stk =
   match stk with
@@ -445,64 +400,4 @@ let ac_whnf_stk match_here norm s stk =
      (* Now try to apply rewrite rules... *)
      ac_match match_here norm s al
   | _ -> assert false
-
-
-(******************)
-
-let conv_logger = ref {Logger.pp = fun _ -> assert false}
-let log_conv fmt = !conv_logger.pp fmt
-
-(** [eq_modulo norm a b] tests the convertibility of [a] and [b] by comparing
-    their [norm] forms. *)
-let eq_modulo : bool -> (term -> term) -> term eq = fun eta_eq norm ->
-  let rec eq : (term * term) list -> unit = fun l ->
-    match l with
-    | [] -> ()
-    | (a,b)::l ->
-    iflog(lazy(log_conv "eq_modulo %a ≡ %a %a"
-        term a term b (D.list (D.pair term term)) l));
-    (* We first check equality modulo alpha. *)
-    if LibTerm.eq_alpha a b then eq l else
-    (* FIXME? Instead of computing the norm of each side right away, we could
-       perhaps do it more incrementally (the reduction of beta-redexes, let's
-       and local definitions as done in whnf could be integrated here) and,
-       when both heads are function symbols, use an heuristic like in Matita
-       to decide which side to unfold first. *)
-    let a = norm a and b = norm b in
-    iflog(lazy(
-      log_conv "eq_modulo after norm %a ≡ %a" term a term b));
-    get2_args_or_ac a b
-      (* AC case *)
-      ~ac:(fun _f al bl ->
-        iflog(lazy(log_conv (Color.yel "AC eq lists?:\n  %a\n  %a")
-                     (D.list term) al (D.list term) bl));
-        if List.length al <> List.length bl then raise Exit;
-        (* Here, we could avoid re-reducing the terms of al and bl *)
-        eq (List.rev_append2 al bl l))
-      ~nonac:(fun a astk b bstk ->
-        (* Non-AC case *)
-    if List.length astk <> List.length bstk then raise Exit;
-    let l = List.rev_append2 astk bstk l in
-    match a, b with
-    | Patt(None,_,_), _ | _, Patt(None,_,_) -> assert false
-    | Patt(Some i,_,ts), Patt(Some j,_,us) ->
-      if i=j then eq (List.add_array2 ts us l) else raise Exit
-    | Kind, Kind
-    | Type, Type -> eq l
-    | Vari x, Vari y when eq_vars x y -> eq l
-    | Symb f, Symb g when f == g -> eq l
-    | Prod(a1,b1), Prod(a2,b2)
-    | Abst(a1,b1), Abst(a2,b2) ->
-      let _,b1,b2 = unbind2 b1 b2 in eq ((a1,a2)::(b1,b2)::l)
-    | (Abst(_ ,b), t | t, Abst(_ ,b)) when eta_eq(*Timed.(!eta_equality)*) ->
-      let x,b = unbind b in eq ((b, mk_Appl(t, mk_Vari x))::l)
-    | Meta(m1,a1), Meta(m2,a2) when m1 == m2 ->
-      eq (if a1 == a2 then l else List.add_array2 a1 a2 l)
-    | Bvar _, _ | _, Bvar _ -> assert false
-    | Appl _, _ | _, Appl _ -> assert false
-    | _ -> raise Exit)
-  in
-  fun a b ->
-  try eq [(a,b)]; true
-  with Exit -> iflog(lazy(log_conv "failed")); false
 

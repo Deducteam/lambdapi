@@ -334,6 +334,23 @@ val get_args : term -> term * term list
     of the list of arguments. *)
 val get_args_len : term -> term * term list * int
 
+(** [get_ac f t] destruct [t] as an iterated application of an associative
+    symbol [f]. It does not take the associativity (left or right) to
+    decompose the term. So it applies associativity on the fly.
+    The elements of the list are not of the form [f t1 t2], and the
+    order of arguments is respected (leftmost on top of the list).
+    Returns [t] when [t] is not built on [f] *)
+val get_ac : sym -> term -> term list
+
+(** [add_ac s ts] computes the comb obtained by applying [s] to [ts],
+    taking the associtivity of [s] into account. So it is not an exact
+    inverse of [get_ac]. It is true that [get_ac s (add_ac s l)] is
+    equal to [l] (up to unfolding), [add_ac s (get_ac s t)] is the
+    associative normal form of [t]. *)
+val add_ac : sym -> term list -> term
+
+val on_ac_side : sym -> left:('a->'b) -> right:('a->'b) -> 'a -> 'b
+
 (** Total order on terms. /!\ The comparison of two alpha-equivalent terms may
     be <> 0. For testing alpha-equivalence, use LibTerm.eq_alpha. *)
 val cmp : term cmp
