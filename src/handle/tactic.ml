@@ -183,7 +183,9 @@ let tac_induction : popt -> Sig_state.t -> proof_state -> goal_typ ->
       let ids = Ctxt.names ctx in let term = term_in ids in
       fatal pos "[%a] is not a product." term goal_type
 
-(** [tac_lia_find pos ps gt env] searches for coefficients to apply to arithmetic hypotheses in order to get a contradictory property. It is pushed in front of the current goal *)
+(** [tac_lia_find pos ps gt env] searches for coefficients to apply to
+    arithmetic hypotheses in order to get a contradictory property.
+    It is pushed in front of the current goal *)
 let tac_lia_find : popt -> Sig_state.t -> proof_state -> goal_typ ->
   goal list -> Env.env -> proof_state =
   fun pos ss ps ({goal_type;goal_hyps;_} as gt) gs env ->

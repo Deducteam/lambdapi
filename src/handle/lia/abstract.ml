@@ -44,7 +44,7 @@ let _ =
   Builtin.register "zge2le" no_check;  (* x >= y -> y <= x *)
   Builtin.register "zgt2le" no_check;  (* x > y -> y+1 <= x *)
   Builtin.register "zle_scale" no_check; (* x <= y -> k*x <= k*y *)
-  Builtin.register "zle_add2" no_check;  (* x1<=y1 -> x2<=y2 -> x1+x2<=y1+y2 *)
+  Builtin.register "zle_add2" no_check;  (* x1<=y1->x2<=y2 -> x1+x2<=y1+y2 *)
   Builtin.register "zle_sub" no_check  (* x<=y->x-y<=0 *)
 
 (** [lia_init ss pos] initializes hash-tables and global symbols *)
