@@ -169,8 +169,10 @@ Finaly, here is an example of strictly-positive inductive type:
 ---------------
 
 The command ``instance`` allows to declare as typeclass instance
-(see **Typeclass modifiers**) a previously defined symbol. This command's effects
-are only passed through **open**, not **require**.
+(see **Typeclass modifiers**) a previously defined symbol.
+
+Note that an instance declared in another module is activated only if
+the corresponding module is open.
 
 ::
 
@@ -267,8 +269,9 @@ The command ``opaque`` allows to set opaque (see **Opacity modifier**) a previou
 ``[private] open``
 ------------------
 
-Puts into scope the symbols of the previously required modules given
-in arguments, and loads their typeclasses and instances.
+The ``open`` command puts in scope the symbols of the previously
+required modules given in arguments, and loads their typeclasses and
+instances.
 
 Non-private ``open`` commands are transitively inherited: if A opens B
 and B opens C, then the symbols of C are also put in scope in the
@@ -283,7 +286,7 @@ environment of A.
 Note that ``open`` always takes as arguments qualified
 identifiers. See :doc:`module` for more details.
 
-Note that aliased modules cannot be open.
+Note also that aliased modules cannot be open.
 
 .. _require:
 
@@ -501,8 +504,7 @@ the system with additional information on its properties and behavior.
     canonical term headed by ``f`` is of the form ``f t₁ (f t₂ (f t₃ …
     tₙ) … )``. Moreover, in both cases, we have ``t₁ ≤ t₂ ≤ … ≤ tₙ``.
 
-- **Typeclass modifiers** add rules to the typeclass solver. Their effects
-  are only passed through **open**, not **require**.
+- **Typeclass modifiers** add rules to the typeclass solver.
 
   - ``typeclass``: ``typeclass symbol f:A`` declares ``f`` as a typeclass. ``f`` must be of type ``T → TYPE`` for some type ``T``.
   - ``instance``: ``instance symbol f:A`` declares ``f`` as an instance. ``f`` must be of type ``… → C t`` or ``… Π x, C t`` with ``C`` a typeclass.
@@ -519,6 +521,8 @@ the system with additional information on its properties and behavior.
    instance symbol bool_zero : zero_class bool ≔ mk_zero false;
    assert ⊢ _0 ≡ false;
 
+  Note that typeclasses and instances declared in other modules are
+  activated only if the corresponding modules are open.
 
 - **Exposition modifiers** define how a symbol can be used outside the
   module where it is defined. By default, the symbol can be used
