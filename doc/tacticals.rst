@@ -8,7 +8,7 @@ The BNF grammar of tactics is in `lambdapi.bnf <https://raw.githubusercontent.co
 ``all_hyps``
 -------------
 
-``all_hyps`` takes as argument a term of type ``Π p, Prf p → T``. In a context with ``n`` assumptions ``x₁:A₁``, …, ``xₙ:Aₙ``, ``all_hyps t`` applies the tactics ``t _ xₙ``, …, ``t _ x₁``, ignoring failing calls, but fails if all calls failed.
+``all_hyps`` takes as argument a term of type ``(Π [l] [a:U l], η a → T) → T`` (see the ``eval`` tactical). In a context with ``n`` assumptions ``x₁:A₁``, …, ``xₙ:Aₙ``, ``all_hyps t`` applies in sequence ``eval (t _ _ xₙ)``, …, ``eval(t _ _ x₁)``, ignoring failing calls, but fails if all ``eval``'s fail.
 
 .. _eval:
 
@@ -51,8 +51,17 @@ The BNF grammar of tactics is in `lambdapi.bnf <https://raw.githubusercontent.co
    builtin "symmetry" ≔ …; // : T
    builtin "try" ≔ …; // : T → T
    builtin "why3" ≔ …; // : T
+   builtin "with_goal" ≔ …; // Π [l], (U l → T) → T
 
-The tactics taking a string as argument need the ``"String"`` :ref:`builtin` to be set. The string argument of ``refine`` is parsed as a term, and thus can contain underscores. If the builtin ``"and"`` is mapped to some symbol, say ``&``, then ``& t u`` is interpreted as follows: the tactic ``t`` is applied and, in case of success, the tactic ``u`` is applied. All other symbols are interpreted by the corresponding tactics.
+ - The tactics taking a string as argument need the ``"String"`` :ref:`builtin` to be set.
+
+ - The string argument of ``refine`` is parsed as a term, and thus can contain underscores.
+
+ - ``compose t u`` applies ``t`` and, in case of success, it applies ``u``.
+
+ - ``with_goal [l] t`` calls the parameterized tactic ``t`` with current goal as parameter.
+
+ - All other symbols are interpreted by the corresponding tactics.
 
 An example of use is given in `Tactic.lp <https://github.com/Deducteam/lambdapi/blob/master/tests/OK/Tactic.lp>`__:
 
@@ -81,7 +90,7 @@ An example of use is given in `Tactic.lp <https://github.com/Deducteam/lambdapi/
 ``first_hyp``
 -------------
 
-``first_hyp`` takes as argument a term of type ``Π p, Prf p → T``. In a context with ``n`` assumptions ``x₁:A₁``, …, ``xₙ:Aₙ``, ``first_hyp t``,  applies the tactic ``t _ xₙ``. If the goal is solved, then it stops. Otherwise, it tries with the next assumption, and so on, until one succeeds, or else it fails.
+``first_hyp`` takes as argument a term of type ``(Π [l] [a:U l], η a → T) → T`` (see ``eval``). In a context with ``n`` assumptions ``x₁:A₁``, …, ``xₙ:Aₙ``, ``first_hyp t``,  applies ``eval (t _ _ xₙ)``. If the goal is solved, then it stops. Otherwise, it tries with the next assumption, and so on, until one succeeds, or else it fails.
 
 .. _orelse:
 
@@ -103,3 +112,4 @@ An example of use is given in `Tactic.lp <https://github.com/Deducteam/lambdapi/
 -------
 
 ``try t`` applies ``t``. If ``t`` fails, then ``try t`` leaves the goal unchanged.
+

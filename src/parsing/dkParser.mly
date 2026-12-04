@@ -17,7 +17,8 @@
 
     let p_qident_of_id (lps, s) = make_pos lps ([], s)
 
-    let p_qident_of_qid (lps, m, s) = make_pos lps ([m], s)
+    let p_qident_of_qid (lps, m, s) =
+      make_pos lps (!Common.Library.root_path @ [m], s)
 
     let iden lps p_qid = make_pos lps (P_Iden (p_qid, false))
 
@@ -43,7 +44,7 @@
     let inj lps = make_pos lps (P_prop Injec)
     let ac lps = make_pos lps (P_prop (AC false))
 
-    let opaq lps = make_pos lps P_opaq
+    let opaq lps = make_pos lps P_opaque
     let protec lps = make_pos lps (P_expo Protec)
 
     let symbol lps p_sym_mod i ps p_sym_typ p_sym_trm =
@@ -78,7 +79,9 @@
 
     let query lps q = make_pos lps (P_query q)
 
-    let require (lps,id) = make_pos lps (P_require(None,[make_pos lps [id]]))
+    let require (lps,id) =
+      make_pos lps
+        (P_require(None, [make_pos lps (!Common.Library.root_path @ [id])]))
 
     let arrow lps a b = make_pos lps (P_Arro (a, b))
     let binary lps a = arrow lps a (arrow lps a a)

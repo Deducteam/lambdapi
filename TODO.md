@@ -1,22 +1,52 @@
 TODO
 ====
 
-Minor fixes after [indexing_BO](https://github.com/Deducteam/lambdapi/pull/1290) merge 
+Typeclasses
 ----------------
 
-[X] parsing was ignoring trailing characters after query
-[X] notation was not working any more (Pratter was) because of bad way of requiring
-  files in cli/lambdapi.ml
-[X] added position in error messages from query commands
-[X] in case of syntax error the websearch now does not return the page
+* Allow typeclasses to have multiple arguments
+* Multiple features could be implemented that are present in Davide Fissore's
+  [Rocq-elpi typeclass solver](https://github.com/LPCIC/coq-elpi/blob/master/apps/tc/README.md)
+  (instance priority, input/output argument mode,
+  non-backtracking instances, etc...)
+* The typeclass solver uses Elpi's unification, which means it does not work
+  modulo rewriting (for example, an instance of type `myclass (_ → _)` won't
+  work on a goal of type `myclass (El (arr _ _))` even with
+  `rule El (arr $x $y) ↪ $x → $y;`)
+  - Not necessarily an issue, we will see if cases arise
+* It would be useful to have some form of record syntax, goes well with typeclasses.
+  - See tests/OK/elpi_isa_test.lp, would look much better with record syntax.
 
+Elpi
+----------------
+
+* With the Elpi integration, almost everything needed to add Elpi as a tactic
+  language is here.
+* One main issue could be tactic argument parsing: distinguish integers,
+  lambdapi terms, strings.
+* Elpi advantages for tactics:
+  - HOAS and term quotation make it very easy to work with Lambdapi terms.
+  - It is a full programming language, with easy possibility to define
+    data structures, a standard library, and access to builtin functions
+    from Ocaml for integers, strings, sets...
+  - Lambda prolog means full support for backtracking and automated search.
+  - Since Lambdapi's code is quite short, and thanks to Elpi's foreign
+    function interface, it is quite easy to give access to interaction
+    with most features of Lambdapi. Already included: typing computation,
+    reduction (modulo rewriting), raising warnings and errors.
+  - Since version 4.1., Elpi has a plugin and package system, where one can
+    load Elpi files (and thus tactics) from another opam package.
+  - It could be possible to copy code from Rocq tactics written in Elpi and
+    adapt them.
+    + This includes for example the lra, nra, psatz and ring tactics
+      written partially in Elpi in the mathcomp library.
 
 Index and search
 ----------------
 
 * @abdelghani include in HOL2DK_indexing git sub-repos of
   coq-hol-light-real-with-N and coq-hol-light
-  and automatize the generation of the file to output Coq sources
+  and automatize the generation of the file to output Rocq sources
 
 * @abdelghani
   - (maybe?) allow an --add-examples=FNAME to include in the
@@ -37,7 +67,7 @@ Index and search
 Think about
 -----------
 
-* what notations for Coq should websearch know about;
+* what notations for Rocq should websearch know about;
   right now they are in:
    - notation.lp file
      problem: if you want to add a lot of them, you need to
@@ -75,20 +105,9 @@ Performance improvements
 Documentation
 -------------
 
-* document the Coq syntax:  ~ /\ \/ -> = forall exists fun
-
-* fix the doc: --require can now be repeated
-
 * fix the doc: not only "anywhere" but also "type" can be paired
   only with ">="; maybe make it explicit that to match exactly the
   type of a constant one should use "spine ="
-
-* document new features, e.g. -sources (and find better
-  terminology), deindex
-
-* document require ... as Foo: using Foo.X in the query already
-  works (pure magic!); of course it does not work when using
-  regular expressions [ check before! ]
 
 * Misleading output for:
 

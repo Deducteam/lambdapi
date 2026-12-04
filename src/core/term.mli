@@ -280,6 +280,10 @@ val new_var_ind : string -> int -> var
     base name is not unique: two distinct variables may have the same name. *)
 val base_name : var -> string
 
+(** [var_id x] returns a non-negative integer uniquely identifying the
+    variable [x]. *)
+val var_id : var -> int
+
 (** [uniq_name x] returns a string uniquely identifying the variable [x]. *)
 val uniq_name : var -> string
 
@@ -327,12 +331,9 @@ val get_args : term -> term * term list
     of the list of arguments. *)
 val get_args_len : term -> term * term list * int
 
-(** Total order on terms (modulo alpha-equivalence). *)
+(** Total order on terms. /!\ The comparison of two alpha-equivalent terms may
+    be <> 0. For testing alpha-equivalence, use LibTerm.eq_alpha. *)
 val cmp : term cmp
-
-(** Equality on terms (modulo alpha-equivalence) and rules. *)
-val eq : term eq
-val eq_lhs : rule eq
 
 (** Construction functions of the private type term. They ensure some
    invariants:
@@ -427,7 +428,8 @@ val cleanup : term -> term
     definition. The typing environment [x1:A1,..,xn:An] is represented by the
     list [xn:An;..;x1:A1] in reverse order (last added variable comes
     first). *)
-type ctxt = (var * term * term option) list
+type 'a actxt = (var * 'a * term option) list
+type ctxt = term actxt
 
 (** Type of unification constraints. *)
 type constr = ctxt * term * term
