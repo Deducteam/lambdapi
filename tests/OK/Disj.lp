@@ -252,8 +252,7 @@ end;
 
 // preserves_contents
 
-symbol preserves_contents: 𝕃 nat → 𝕃 o → 𝔹;
-rule preserves_contents  $f $l ↪ indexes $l ⊆ₙ $f;
+symbol preserves_contents (f: 𝕃 nat) (l: 𝕃 o): 𝔹 ≔ indexes l ⊆ₙ f;
 
 assert l0 l1 l2 ⊢
     preserves_contents (1 ⸬ 2 ⸬ 0 ⸬ 3 ⸬ □) (l0 ⸬ l1 ⸬ l2 ⸬ l1 ⸬ □) ≡ true;
