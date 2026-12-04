@@ -4,27 +4,27 @@ open Lplib open Base
 
 type linear_constraint = int array * int
 
-let _void_ =
+let dummy_symbol =
   create_sym [] Privat (AC true) Eager false (Pos.none "+") None mk_Kind []
 
-let zint = ref _void_
-let z0 = ref _void_
-let z1 = ref _void_
-let zle = ref _void_
-let zlt = ref _void_
-let zge = ref _void_
-let zgt = ref _void_
-let zadd = ref _void_
-let zsub = ref _void_
-let zmul = ref _void_
-let zopp = ref _void_
-let zlt2le = ref _void_    (* ∀ x y, x < y -> x+1 <= y *)
-let zge2le = ref _void_    (* ∀ x y, x >= y -> y <= x *)
-let zgt2le = ref _void_    (* ∀ x y, x > y -> y+1 <= x *)
-let zle_scale = ref _void_ (* ∀ k x y, 0 <= k -> x <= y -> k*x <= k*y *)
-let zle_add2 = ref _void_  (* ∀ x1 x2 y1 y2, xi <= yi -> x1+x2 <= y1+y2 *)
-let zle_sub = ref _void_  (* ∀ x y, x <= y -> x - y *)
-let top_i = ref _void_     (* π ⊤ *)
+let zint = ref dummy_symbol
+let z0 = ref dummy_symbol
+let z1 = ref dummy_symbol
+let zle = ref dummy_symbol
+let zlt = ref dummy_symbol
+let zge = ref dummy_symbol
+let zgt = ref dummy_symbol
+let zadd = ref dummy_symbol
+let zsub = ref dummy_symbol
+let zmul = ref dummy_symbol
+let zopp = ref dummy_symbol
+let zlt2le = ref dummy_symbol
+let zge2le = ref dummy_symbol
+let zgt2le = ref dummy_symbol
+let zle_scale = ref dummy_symbol
+let zle_add2 = ref dummy_symbol
+let zle_sub = ref dummy_symbol
+let top_i = ref dummy_symbol
 
 module EMAP = Hashtbl.Make(
   struct
@@ -36,6 +36,16 @@ module EMAP = Hashtbl.Make(
 let map = EMAP.create 100
 let rmap = Hashtbl.create 100
 let vnum = ref 0
+
+(** registers arithmetic lemmas used to build the contradictory hypothesis *)
+let _ =
+  let no_check _ _ _ = () in
+  Builtin.register "zlt2le" no_check;  (* x < y -> x+1 <= y *)
+  Builtin.register "zge2le" no_check;  (* x >= y -> y <= x *)
+  Builtin.register "zgt2le" no_check;  (* x > y -> y+1 <= x *)
+  Builtin.register "zle_scale" no_check; (* x <= y -> k*x <= k*y *)
+  Builtin.register "zle_add2" no_check;  (* x1<=y1 -> x2<=y2 -> x1+x2<=y1+y2 *)
+  Builtin.register "zle_sub" no_check  (* x<=y->x-y<=0 *)
 
 (** [lia_init ss pos] initializes hash-tables and global symbols *)
 let lia_init: Sig_state.t -> Pos.popt -> unit =
@@ -54,12 +64,12 @@ let lia_init: Sig_state.t -> Pos.popt -> unit =
   zsub := Builtin.get ss pos [] "zsub";
   zmul := Builtin.get ss pos [] "zmul";
   zopp := Builtin.get ss pos [] "zopp";
-  zlt2le := Builtin.get ss pos [] "zlt2le"; (* x < y -> x+1 <= y *)
-  zge2le := Builtin.get ss pos [] "zge2le"; (* x >= y -> y <= x *)
-  zgt2le := Builtin.get ss pos [] "zgt2le"; (* x > y -> y+1 <= x *)
-  zle_scale := Builtin.get ss pos [] "zle_scale";  (* x <= y -> k*x <= k*y *)
-  zle_add2 := Builtin.get ss pos [] "zle_add2";  (* xi<=yi->x1+x2<=y1+y2 *)
-  zle_sub := Builtin.get ss pos [] "zle_sub";  (* x<=y->x-y<=0 *)
+  zlt2le := Builtin.get ss pos [] "zlt2le";
+  zge2le := Builtin.get ss pos [] "zge2le";
+  zgt2le := Builtin.get ss pos [] "zgt2le";
+  zle_scale := Builtin.get ss pos [] "zle_scale";
+  zle_add2 := Builtin.get ss pos [] "zle_add2";
+  zle_sub := Builtin.get ss pos [] "zle_sub";
   top_i := Builtin.get ss pos [] "⊤ᵢ"
 
 (** term building functions *)

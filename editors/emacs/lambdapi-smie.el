@@ -214,6 +214,7 @@
       (progn (forward-char -1) (string (char-after)))
     (smie-default-backward-token)))
 
+
 (defun lambdapi--smie-rules (kind token)
   "Indentation rule for case KIND and token TOKEN."
   (pcase (cons kind token)

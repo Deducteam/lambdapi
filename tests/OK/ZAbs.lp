@@ -1,6 +1,3 @@
-// From "Checking Linear Integer Arithmetic Proofs in Lambdapi"
-// Alessio Coltellacci and Stephan Merz
-
 require open tests.OK.Z;
 
 symbol G : TYPE;
@@ -55,6 +52,6 @@ opaque symbol ⇓⇑ (x: ℤ): π (x = ⇓ (⇑ x)) ≔
 begin
   induction
   { reflexivity }
-  { assume p; reflexivity }
-  { assume p; reflexivity }
+  { reflexivity }
+  { reflexivity }
 end;

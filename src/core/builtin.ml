@@ -119,12 +119,6 @@ let _ =
   register "int_zero" no_check;
   register "int_positive" no_check;
   register "int_negative" no_check;
-  register "zlt2le" no_check;
-  register "zge2le" no_check;
-  register "zgt2le" no_check;
-  register "zle_scale" no_check;
-  register "zle_add2" no_check;
-  register "zle_sub" no_check;
   register "-" no_check
 
 let typ _c = mk_Type

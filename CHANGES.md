@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Support for typeclasses using [Elpi](https://github.com/LPCIC/elpi/)
   * Added syntax: two new symbol modifiers `typeclass` and `instance` and individual commands `typeclass/instance qid` to declare a previously defined symbol as a typeclass or instance.
   * typeclass instance search is used in tactics, symbol definitions and queries, upon encountering any unsolvable hole (wildcard or implicit argument)
-
+- Tactic `lia_find` tries to add to the goal a linear combinaison of arithmetic hypotheses thats reduces to false
 
 ### Fixed
 - Errors in term substitution functions which were leading to some exponential behavior with many have's.
@@ -48,7 +48,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Binders in selector patterns passed to `rewrite`.
 - Builtins `arr` and `funExt` required to justify `rewrite` targeting enclosing bound variables.
 - CLI command `depend` to compute file dependencies.
-- Tactic `lia_find` tries to add to the goal a linear combinaison of arithmetic hypotheses thats reduces to false
 
 ### Changed
 
