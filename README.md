@@ -15,6 +15,7 @@ User interfaces
 
 - [Emacs](https://lambdapi.readthedocs.io/en/latest/emacs.html)
 - [VSCode](https://lambdapi.readthedocs.io/en/latest/vscode.html)
+- [Zed](https://lambdapi.readthedocs.io/en/latest/zed.html)
 
 Libraries
 ---------
