@@ -68,6 +68,7 @@ injective typeclass symbol zero_class : Set → TYPE;
 constant symbol mk_zero [A : Set] : El A → zero_class A;
 symbol _0 [A : Set] [B : zero_class A] : El A;
 rule @_0 _ (mk_zero $zero) ↪ $zero;
+instance symbol boolzero : zero_class bool ≔ mk_zero ⊤;
 
 injective typeclass symbol one_class : Set → TYPE;
 constant symbol mk_one [A : Set] : El A → one_class A;
@@ -315,7 +316,7 @@ opaque symbol diff_self [A] [B : group_add_class A] :
   refine (right_minus a);    
 end;
 
-opaque instance symbol cancel_semigroup_add_of_group_add [A] :
+instance symbol cancel_semigroup_add_of_group_add [A] :
   group_add_class A → cancel_semigroup_add_class A ≔ begin
     assume A ?; apply mk_cancel_semigroup_add {
       assume a b c eqabac; rewrite left (add_0_left b);
@@ -332,21 +333,22 @@ end;
 
 opaque symbol minus_add_cancel [A : Set] [B : group_add_class A] a b :
   Prf (— a + (a + b) = b) ≔ begin
-  assume A ? a b; rewrite left add_assoc; rewrite left_minus;
+  assume A ? a b; rewrite left add_assoc; simplify; rewrite .[X in X + _]left_minus;
   rewrite add_0_left; reflexivity;
 end;
 
 opaque symbol add_minus_cancel [A] [_ : group_add_class A] a b :
   Prf (a + (— a + b) = b) ≔ begin
-  assume A ? a b ; rewrite left add_assoc; rewrite right_minus;
-  rewrite add_0_left; reflexivity;
+  assume A ? a b ; rewrite left add_assoc; simplify;
+  rewrite right_minus; rewrite add_0_left; reflexivity;
 end;
-
+debug +r;
 opaque symbol diff_add_cancel [A] [_ : group_add_class A] a b :
   Prf (a - b + b = a) ≔ begin
-  assume A ? a b; rewrite diff_conv_add_uminus; rewrite add_assoc;
-  rewrite left_minus; apply add_0_right;
+  assume A ? a b; rewrite diff_conv_add_uminus;
+  rewrite .[X in X = _]add_assoc; rewrite left_minus; apply add_0_right;
 end;
+
 
 opaque symbol add_diff_cancel [A] [_: group_add_class A] a b :
   Prf (a + b - b = a) ≔ begin
