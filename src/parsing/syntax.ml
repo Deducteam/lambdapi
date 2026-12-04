@@ -71,8 +71,8 @@ and p_term_aux =
   | P_Wrap of p_term (** Term between parentheses. *)
   | P_Expl of p_term (** Term between curly brackets. *)
 
-(** Parser-level representation of a function argument. The boolean is true if
-    the argument is marked as implicit (i.e., between curly braces). *)
+(** Parser-level representation of a group of parameters. The boolean is true
+    if the group is marked as implicit (i.e. between curly braces). *)
 and p_params = p_ident option list * p_term option * bool
 
 (** [nb_params ps] returns the number of parameters in a list of parameters
@@ -183,9 +183,12 @@ module P  = struct
     List.fold_right abst idopts t
 
   let rule : p_term -> p_term -> p_rule = fun l r -> Pos.none (l,r)
+
+  let wrap t = Pos.none (P_Wrap t)
 end
 
-(** Rewrite patterns as in Coq/SSReflect. See "A Small Scale
+(** Rewrite selection forms based on Rocq/SSReflect, with Lambdapi binder
+    terms allowed inside each term component. See "A Small Scale
     Reflection Extension for the Coq system", by Georges Gonthier,
     Assia Mahboubi and Enrico Tassi, INRIA Research Report 6455, 2016,
     @see <http://hal.inria.fr/inria-00258384>, section 8, p. 48. *)
@@ -231,17 +234,18 @@ type search =
  | QFilter of search * filter
 
 type print =
-  | Verbose
+  | Builtin
+  | Coerce_rule
   | Debug
   | Flag
+  | Goal
+  | Notation
   | Prover
   | Prover_timeout
-  | Goal
+  | String of string
   | Symbol of p_qident
   | Unif_rule
-  | Coerce_rule
-  | String of string
-  | Builtin
+  | Verbose
 
 (** Parser-level representation of a query command. *)
 type p_query_aux =
@@ -305,6 +309,7 @@ type p_tactic_aux =
   | P_tac_sym
   | P_tac_try of p_tactic
   | P_tac_why3 of string option
+  | P_tac_with_goal of p_term * p_term
 
 and p_tactic = p_tactic_aux loc
 
@@ -359,6 +364,7 @@ let tactic_keyword : p_tactic -> string option = fun {elt;_} ->
   | P_tac_sym -> Some "symmetry"
   | P_tac_try _ -> Some "try"
   | P_tac_why3 _ -> Some "why3"
+  | P_tac_with_goal _ -> Some "with_goal"
 
 (** [tactic_keyword_pos t] returns the position of the keyword introducing
     tactic [t], or the position of the whole of [t] when no single keyword
@@ -390,7 +396,9 @@ type p_modifier_aux =
   | P_mstrat of Term.match_strat (** pattern matching strategy *)
   | P_expo of Term.expo (** visibility of symbol outside its modules *)
   | P_prop of Term.prop (** symbol properties: constant, definable, ... *)
-  | P_opaq (** opacity *)
+  | P_opaque (** opacity *)
+  | P_typeclass (** typeclass *)
+  | P_instance (** typeclass instance *)
 
 type p_modifier = p_modifier_aux loc
 
@@ -399,7 +407,7 @@ let eq_p_modifier { elt = m1; _} {elt = m2; _} =
   m1 = m2
 
 let is_prop {elt; _} = match elt with P_prop _ -> true | _ -> false
-let is_opaq {elt; _} = match elt with P_opaq -> true | _ -> false
+let is_opaq {elt; _} = match elt with P_opaque -> true | _ -> false
 let is_expo {elt; _} = match elt with P_expo _ -> true | _ -> false
 let is_mstrat {elt; _} = match elt with P_mstrat _ -> true | _ -> false
 let is_priv {elt; _} = match elt with P_expo Privat -> true | _ -> false
@@ -421,6 +429,8 @@ type p_command_aux =
   | P_require_as of p_path * p_ident
   | P_open of (*"open" keyword position*)Pos.popt
               * (*private?*)bool * p_path list
+  | P_cmd_typeclass of p_qident
+  | P_cmd_instance of p_qident
   | P_symbol of p_symbol
   | P_rules of p_rule list
   | P_inductive of (*"inductive" keyword position*)Pos.popt
@@ -430,7 +440,7 @@ type p_command_aux =
   | P_unif_rule of p_rule
   | P_coercion of p_rule
   | P_query of p_query
-  | P_opaque of p_qident
+  | P_cmd_opaque of p_qident
 
 (** Parser-level representation of a single (located) command. *)
 type p_command = p_command_aux loc
@@ -456,7 +466,9 @@ let command_keyword_pos : p_command -> Pos.popt = fun {elt; pos} ->
   | P_unif_rule _ -> prefix "unif_rule"
   | P_coercion _ -> prefix "coerce_rule"
   | P_query q -> prefix (query_keyword q)
-  | P_opaque _ -> prefix "opaque"
+  | P_cmd_opaque _ -> prefix "opaque"
+  | P_cmd_typeclass _ -> prefix "typeclass"
+  | P_cmd_instance _ -> prefix "instance"
 
 (** Top level data structure returned by the parser. *)
 type p_commands = p_command Stream.t
@@ -558,6 +570,8 @@ let eq_p_tactic : p_tactic eq = fun {elt=t1;_} {elt=t2;_} ->
   | P_tac_refine t1, P_tac_refine t2 -> eq_p_term t1 t2
   | P_tac_have(i1,t1), P_tac_have(i2,t2) ->
       eq_p_ident i1 i2 && eq_p_term t1 t2
+  | P_tac_with_goal (l1,t1), P_tac_with_goal (l2,t2) ->
+      eq_p_term l1 l2 && eq_p_term t1 t2
   | P_tac_assume xs1, P_tac_assume xs2 ->
       List.eq (Option.eq eq_p_ident) xs1 xs2
   | P_tac_rewrite(b1,p1,t1), P_tac_rewrite(b2,p2,t2) ->
@@ -774,6 +788,7 @@ let fold_idents : ('a -> p_qident -> 'a) -> 'a -> p_command list -> 'a =
     | P_tac_refl
     | P_tac_sym
     | P_tac_why3 _
+    | P_tac_with_goal _
     | P_tac_solve
     | P_tac_fail
     | P_tac_focus _
@@ -807,9 +822,11 @@ let fold_idents : ('a -> p_qident -> 'a) -> 'a -> p_command list -> 'a =
     match elt with
     | P_require (_, _)
     | P_require_as (_, _)
-    | P_open _ -> a
+    | P_open _
+    | P_cmd_typeclass _
+    | P_cmd_instance _ -> a
     | P_query q -> fold_query_vars StrSet.empty a q
-    | P_opaque qid
+    | P_cmd_opaque qid
     | P_builtin (_, qid)
     | P_notation (qid, _) -> f a qid
     | P_coercion r
@@ -829,3 +846,15 @@ let fold_idents : ('a -> p_qident -> 'a) -> 'a -> p_command list -> 'a =
   in
 
   List.fold_left fold_command
+
+(** [fold_paths f a ast] applies [f] to every module path occurring in
+    [require], [require … as …], or [open] commands. Used by the LSP to
+    offer go-to-definition on module names. *)
+let fold_paths : ('a -> p_path -> 'a) -> 'a -> p_command list -> 'a =
+  fun f ->
+  List.fold_left (fun a {elt; _} ->
+    match elt with
+    | P_require (_, paths)
+    | P_open (_, _, paths) -> List.fold_left f a paths
+    | P_require_as (path, _) -> f a path
+    | _ -> a)

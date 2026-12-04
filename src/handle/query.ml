@@ -7,14 +7,15 @@ open Proof
 open Lplib open Base
 open Timed
 
-let infer : Pos.popt -> problem -> ctxt -> term -> term * term =
-  fun pos p ctx t ->
+let infer : Sig_state.t -> Pos.popt -> problem -> ctxt -> term ->
+  term * term =
+  fun ss pos p ctx t ->
   match Infer.infer_noexn p ctx t with
   | None ->
       let term = term_in (Ctxt.names ctx) in
       fatal pos "%a is not typable." term t
   | Some (t, a) ->
-      if Unif.solve_noexn p then
+      if Elpi_handle.solve_with_tc ctx ss pos p then
         begin
           if !p.unsolved = [] then (t, a)
           else
@@ -28,15 +29,16 @@ let infer : Pos.popt -> problem -> ctxt -> term -> term * term =
         let term = term_in (Ctxt.names ctx) in
         fatal pos "%a is not typable." term t
 
-let check : Pos.popt -> problem -> ctxt -> term -> term -> term =
-  fun pos p ctx t a ->
+let check : Sig_state.t -> Pos.popt -> problem -> ctxt -> term -> term ->
+  term =
+  fun ss pos p ctx t a ->
   let die () =
     let term = term_in (Ctxt.names ctx) in
     fatal pos "[%a] does not have type [%a]." term t term a
   in
   match Infer.check_noexn p ctx t a with
   | Some t ->
-    if Unif.solve_noexn p then
+    if Elpi_handle.solve_with_tc ctx ss pos p then
       begin
         if !p.unsolved = [] then t else
           (List.iter (wrn pos "Cannot solve %a." constr) !p.unsolved;
@@ -45,14 +47,15 @@ let check : Pos.popt -> problem -> ctxt -> term -> term -> term =
     else die ()
   | None -> die ()
 
-let check_sort : Pos.popt -> problem -> ctxt -> term -> term * term =
-  fun pos p ctx t ->
+let check_sort : Sig_state.t -> Pos.popt -> problem -> ctxt -> term ->
+  term * term =
+  fun ss pos p ctx t ->
   match Infer.check_sort_noexn p ctx t with
   | None ->
       let term = term_in (Ctxt.names ctx) in
       fatal pos "[%a] is not typable by a sort." term t
   | Some (t,s) ->
-      if Unif.solve_noexn p then
+      if Elpi_handle.solve_with_tc ctx ss pos p then
         begin
           if !p.unsolved = [] then (t, s) else
             begin
@@ -139,6 +142,18 @@ let handle : Sig_state.t -> proof_state option -> p_query -> result =
     return (fun ppf -> out ppf "prover \"%s\";") !Why3_tactic.default_prover
   | P_query_print Prover_timeout ->
     return (fun ppf -> out ppf "prover_timeout %d;") !Why3_tactic.timeout
+  | P_query_print Notation ->
+    let print_sym ppf s =
+      match !(s.sym_nota) with
+      | NoNotation | Succ _ | Zero -> ()
+      | _ -> out ppf "notation %a %a;@." Print.sym s
+               (Print.notation float) !(s.sym_nota)
+    in
+    let print_sign ppf _ sign =
+      if sign != Sign.Ghost.sign then
+      Extra.StrMap.iter (fun _ s -> print_sym ppf s) !(sign.Sign.sign_symbols)
+    in
+    return (fun ppf -> Path.Map.iter (print_sign ppf)) !Sign.loaded
   | P_query_print (String s) -> return string s
   | P_query_print Coerce_rule -> return (rules sym_rule) Coercion.coerce
   | P_query_print Unif_rule ->
@@ -192,7 +207,7 @@ let handle : Sig_state.t -> proof_state option -> p_query -> result =
         let decl ppf s =
           let rules ppf s =
             if !(s.sym_rules) <> [] then out ppf "@.%a" (rules sym_rule) s in
-          out ppf "%a%a%asymbol %a : %a%a;%a%a"
+          out ppf "%a%a%asymbol %a: %a%a;%a%a"
             expo s.sym_expo prop s.sym_prop match_strat s.sym_mstrat
             sym s sym_type s def !(s.sym_def) notation s rules s
         in
@@ -223,17 +238,16 @@ let handle : Sig_state.t -> proof_state option -> p_query -> result =
            | Some m -> return term (mk_Meta(m,[||]))
            | None -> fatal pos "Not in a definition")
   | P_query_search q ->
-      let dbpath = Path.default_dbpath in
-      return (Tool.Indexing.search_cmd_txt_query ss ~dbpath) q
+      return (Tool.Indexing.search_cmd_txt_query ss) q
   | P_query_assert(must_fail, P_assert_typing(pt,pa)) ->
       let t = scope pt and a = scope ~typ:true pa in
       let ctxt = Env.to_ctxt env in
       let p = new_problem() in
       Console.out 2 "assertion: it is %b that %a" (not must_fail)
         typing (ctxt, t, a);
-      let (a, _) = check_sort pos p ctxt a in
+      let (a, _) = check_sort ss pos p ctxt a in
       let result =
-        try ignore (check pos p ctxt t a); true
+        try ignore (check ss pos p ctxt t a); true
         with Fatal _ -> false
       in
       if result = must_fail then fatal pos "Assertion failed.";
@@ -244,10 +258,10 @@ let handle : Sig_state.t -> proof_state option -> p_query -> result =
       let p = new_problem() in
       Console.out 2 "assertion: it is %b that %a" (not must_fail)
         constr (ctxt, t, u);
-      let (t, a) = infer pt.pos p ctxt t in
-      let (u, b) = infer pu.pos p ctxt u in
+      let (t, a) = infer ss pt.pos p ctxt t in
+      let (u, b) = infer ss pu.pos p ctxt u in
       p := {!p with to_solve = (ctxt,a,b)::!p.to_solve};
-      if Unif.solve_noexn p then
+      if Elpi_handle.solve_with_tc ctxt ss pos p then
         if !p.unsolved = [] then begin
           if Eval.eq_modulo ctxt t u = must_fail then
              fatal pos "Assertion failed."
@@ -265,11 +279,11 @@ let handle : Sig_state.t -> proof_state option -> p_query -> result =
       let t = scope pt in
       let ctxt = Env.to_ctxt env in
       let p = new_problem() in
-      let t = Eval.eval cfg ctxt (snd (infer pt.pos p ctxt t)) in
+      let t = Eval.eval cfg ctxt (snd (infer ss pt.pos p ctxt t)) in
       return term t
   | P_query_normalize(pt, cfg) ->
       let t = scope pt in
       let ctxt = Env.to_ctxt env in
       let p = new_problem() in
-      let t = Eval.eval cfg ctxt (fst (infer pt.pos p ctxt t)) in
+      let t = Eval.eval cfg ctxt (fst (infer ss pt.pos p ctxt t)) in
       return term t

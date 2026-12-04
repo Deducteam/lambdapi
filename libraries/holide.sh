@@ -1,15 +1,14 @@
 #!/bin/bash
 
-SRC="https://deducteam.github.io/data/libraries/holide.tar.gz"
+set -e
+
+SRC="https://raw.githubusercontent.com/Deducteam/dedukti.github.io/master/data/libraries/holide.tar.gz"
 DIR="holide"
 
 # Cleaning command (clean and exit).
 if [[ "$#" -eq 1 && ("$1" = "clean" || "$1" = "fullclean") ]]; then
   if [[ -d ${DIR} ]]; then find ${DIR} -name '*.lpo' -delete; fi
-  if [[ "$1" = "fullclean" ]]; then
-    if [[ -d ${DIR} ]]; then find ${DIR} -name '*.dk' -delete; fi
-    rm -f holide.tar.gz
-  fi
+  if [[ "$1" = "fullclean" ]]; then rm -rf ${DIR}.tar.gz ${DIR}; fi
   exit 0
 fi
 
@@ -46,11 +45,7 @@ if [[ ! -d ${DIR} ]]; then
           -e 's/^def thm_/thm thm_/g' ${FILE}
     fi
   done
-  echo "OK"
-
-  # Cleaning up.
-  echo -n "  - cleaning up...      "
-  rm ${DIR}/Makefile
+  cp -f ../resources/Makefile ../tests/lambdapi.pkg ${DIR}
   echo "OK"
 
   # All done.
@@ -60,5 +55,5 @@ fi
 
 # Check the files.
 cd ${DIR}
-\time -f "Finished in %E at %P with %MKb of RAM" \
-  lambdapi check --lib-root . --no-warnings *.dk
+lambdapi check -c -v 0 -w hol.dk
+\time -f "Finished in %E at %P with %MKb of RAM" make LP_OPTIONS='-v 0 -w'

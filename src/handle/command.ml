@@ -42,8 +42,8 @@ let _ =
     open. It assumes that [p] and all its dependencies are already
     loaded. Records open modules if [record]. On success, an updated signature
     state is returned. *)
-let rec rec_open : bool -> sig_state -> Path.t -> sig_state =
-  fun record ss p ->
+let rec rec_open : popt -> bool -> sig_state -> Path.t -> sig_state =
+  fun pos record ss p ->
   if Path.Set.mem p ss.open_paths then ss
   else
     begin
@@ -51,7 +51,8 @@ let rec rec_open : bool -> sig_state -> Path.t -> sig_state =
       | None -> assert false
       | Some sign ->
           (* Recursively open the dependencies of [p] declared as open. *)
-          let f p d ss = if d.dep_open then rec_open record ss p else ss in
+          let f p d ss =
+            if d.dep_open then rec_open pos record ss p else ss in
           let ss = Path.Map.fold f !(sign.sign_deps) ss in
           (* Record that [p] must be open if [record]. *)
           if record then
@@ -66,7 +67,7 @@ let rec rec_open : bool -> sig_state -> Path.t -> sig_state =
               deps := Path.Map.update p f !deps
             end;
           (* Add symbols of [p] in scope. *)
-          open_sign ss sign
+          open_sign pos ss sign
     end
 
 let handle_open : bool -> sig_state -> p_path -> sig_state =
@@ -79,7 +80,7 @@ let handle_open : bool -> sig_state -> p_path -> sig_state =
     (* Check that [p] has been required. *)
     match Path.Map.find_opt p !loaded with
     | None -> fatal pos "Module \"%a\" needs to be required first." Path.pp p
-    | Some _ -> rec_open (not prv) ss p
+    | Some _ -> rec_open pos (not prv) ss p
 
 (** [rec_require compile ss p] handles the command [require p] with [ss] as
     signature state and [compile] as compilation function (passed as argument
@@ -125,29 +126,40 @@ let handle_require_as :
     dependencies), [bo=Some(true)] if the command is [require private open p],
     [bo=Some(false)] if the command is [require open p], and [ss] as signature
     state. On success, an updated signature state is returned. *)
-let handle_require compile bo ss {elt=p;_} =
+let handle_require compile bo ss {elt=p;pos} =
   let ss = rec_require compile ss p in
   match bo with
-  | Some prv -> rec_open (not prv) ss p
+  | Some prv -> rec_open pos (not prv) ss p
   | None -> ss
 
 (** [handle_modifiers ms] verifies that the modifiers in [ms] are compatible.
     If so, they are returned as a tuple. Otherwise, it fails. *)
 let handle_modifiers :
- p_modifier list -> prop * expo * match_strat * (*opaq:*)bool =
+ p_modifier list -> prop * expo * match_strat * (*opaq:*)bool *
+ (*tc:*)bool * (*tci:*)bool =
   fun ms ->
-  let rec get_modifiers ((props, expos, strats, opaq) as acc) = function
+  let rec get_modifiers ((props, expos, strats, opaq, tc, tci) as acc) =
+    function
     | [] -> acc
     | {elt=P_prop _;_} as p::ms ->
-        get_modifiers (p::props, expos, strats, opaq) ms
+        get_modifiers (p::props, expos, strats, opaq, tc, tci) ms
+    | {elt=P_typeclass;pos}::ms ->
+      if tc || tci
+      then fatal pos {|Only one "typeclass" or "instance" modifier allowed.|}
+      else get_modifiers (props, expos, strats, opaq, true, tci) ms
+    | {elt=P_instance;pos}::ms ->
+      if tc || tci
+      then fatal pos {|Only one "typeclass" or "instance" modifier allowed.|}
+      else get_modifiers (props, expos, strats, opaq, tc, true) ms
     | {elt=P_expo _;_} as e::ms ->
-        get_modifiers (props, e::expos, strats, opaq) ms
+        get_modifiers (props, e::expos, strats, opaq, tc, tci) ms
     | {elt=P_mstrat _;_} as s::ms ->
-        get_modifiers (props, expos, s::strats, opaq) ms
-    | {elt=P_opaq;_}::ms ->
-        get_modifiers (props, expos, strats, true) ms
+        get_modifiers (props, expos, s::strats, opaq, tc, tci) ms
+    | {elt=P_opaque;_}::ms ->
+        get_modifiers (props, expos, strats, true, tc, tci) ms
   in
-  let props, expos, strats, opaq = get_modifiers ([],[],[],false) ms in
+  let props, expos, strats, opaq, tc, tci =
+    get_modifiers ([],[],[],false,false,false) ms in
   let prop =
     match props with
     | [{elt=P_prop (Assoc b);_};{elt=P_prop Commu;_}]
@@ -176,7 +188,7 @@ let handle_modifiers :
     | [] -> Eager
     | _ -> assert false
   in
-  (prop, expo, strat, opaq)
+  (prop, expo, strat, opaq, tc, tci)
 
 (** [handle_inductive_symbol ss expo prop strat id declpos xs a] handles the
     command [expo prop strat symbol id xs : a] with [ss] as the signature
@@ -197,7 +209,7 @@ let handle_inductive_symbol : sig_state -> expo -> prop -> match_strat
   let p = new_problem() in
   let typ = scope_term ~typ:true (expo = Privat) ss Env.empty typ in
   (* We check that [typ] is typable by a sort. *)
-  let (typ,  _) = Query.check_sort pos p [] typ in
+  let (typ,  _) = Query.check_sort ss pos p [] typ in
   (* We check that no metavariable remains. *)
   if !p.metas <> MetaSet.empty then begin
     fatal_msg "The type of %a has unsolved metavariables.@." uid name;
@@ -205,8 +217,8 @@ let handle_inductive_symbol : sig_state -> expo -> prop -> match_strat
   end;
   (* Actually add the symbol to the signature and the state. *)
   Console.out 2 (Color.gre "symbol %a : %a") uid name term typ;
-  let r =
-   Sig_state.add_symbol ss expo prop mstrat false id declpos typ impl None in
+  let r = Sig_state.add_symbol ss expo prop mstrat false id declpos
+    typ impl false false None in
   sig_state := fst r; r
 
 (** Representation of a yet unchecked proof. The structure is initialized when
@@ -241,11 +253,17 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
   Console.out 3 (Color.cya "%a") Pos.pp pos;
   Console.out 4 "%a" Pretty.command cmd;
   match elt with
-  | P_opaque qid ->
+  | P_cmd_opaque qid ->
     let s = Sig_state.find_sym ~prt:true ~prv:true ss qid in
     if !(s.sym_opaq) then fatal pos "Symbol already opaque.";
     s.sym_opaq := true;
     (ss, None, None)
+  | P_cmd_typeclass qid ->
+    let sym = Sig_state.find_sym ~prt:false ~prv:false ss qid in
+    Sig_state.add_tc ss sym, None, None
+  | P_cmd_instance qid ->
+    let sym = Sig_state.find_sym ~prt:false ~prv:false ss qid in
+    Sig_state.add_tci ss sym pos, None, None
   | P_query(q) -> (ss, None, Query.handle ss None q)
   | P_require(bo,ps) ->
       (List.fold_left (handle_require compile bo) ss ps, None, None)
@@ -346,9 +364,13 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
       Console.out 2 (Color.gre "coercion %a") sym_rule r;
       (ss, None, None)
 
-  | P_inductive(_, ms, params, p_ind_list) ->
+  | P_inductive(_, ms, params_list, p_ind_list) ->
       (* Check modifiers. *)
-      let (prop, expo, mstrat, opaq) = handle_modifiers ms in
+      let (prop, expo, mstrat, opaq, tc, tci) = handle_modifiers ms in
+      if tc then
+        fatal pos "Inductive types cannot be declared as typeclasses.";
+      if tci then
+        fatal pos "Inductive types cannot be declared as instances.";
       if prop <> Defin then
         fatal pos "Property modifiers cannot be used on inductive types.";
       if mstrat <> Eager then
@@ -359,21 +381,21 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
       (* Add inductive types in the signature, all at position [pos]. *)
       let add_ind_sym (ss, ind_sym_list) {elt=(id,pt,_); _} =
         let (ss, ind_sym) =
-          handle_inductive_symbol ss expo Const Eager id pos params pt in
+          handle_inductive_symbol ss expo Const Eager id pos params_list pt in
         (ss, ind_sym::ind_sym_list)
       in
       let (ss, ind_sym_list_rev) =
         List.fold_left add_ind_sym (ss, []) p_ind_list in
       (* Set parameters as implicit in the type of constructors. *)
-      let params =
-        List.map (fun (idopts,typopt,_) -> (idopts,typopt,true)) params in
+      let params_list = List.map (fun (x,y,_) -> (x,y,true)) params_list in
       (* Add constructors in the signature. *)
       let cons_pos = shift 1 pos in (* after types *)
       let add_constructors
             (ss, cons_sym_list_list) {elt=(_,_,p_cons_list); _} =
         let add_cons_sym (ss, cons_sym_list) (id, pt) =
           let (ss, cons_sym) =
-            handle_inductive_symbol ss expo Const Eager id cons_pos params pt
+            handle_inductive_symbol
+              ss expo Const Eager id cons_pos params_list pt
           in (ss, cons_sym::cons_sym_list)
         in
         let (ss, cons_sym_list_rev) =
@@ -395,7 +417,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
       (* Compute data useful for generating the induction principles. *)
       let cfg = Inductive.get_config ss pos in
       let a_str, p_str, x_str = Inductive.gen_safe_prefixes ind_list in
-      let ind_nb_params = List.length params in
+      let ind_nb_params = nb_params params_list in
       let vs, env, ind_pred_map =
         Inductive.create_ind_pred_map pos cfg ind_nb_params ind_list
           a_str p_str x_str
@@ -406,6 +428,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
       in
       (* Add the induction principles in the signature. *)
       let rec_pos = shift 2 pos in (* after types and constructors *)
+      let impl = List.init ind_nb_params (fun _ -> true) in
       let add_recursor (ss, rec_sym_list) ind_sym rec_typ =
         let rec_name = Inductive.rec_name ind_sym in
         if Sign.mem ss.signature rec_name then
@@ -417,7 +440,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
           let id = Pos.make pos rec_name in
           let r =
             Sig_state.add_symbol ss expo Defin Eager false id rec_pos
-              rec_typ [] None
+              rec_typ impl false false None
           in sig_state := fst r; r
         in
         (ss, rec_sym::rec_sym_list)
@@ -459,7 +482,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
       | _ -> ()
     end;
     (* Verify modifiers. *)
-    let prop, expo, mstrat, opaq = handle_modifiers p_sym_mod in
+    let prop, expo, mstrat, opaq, tc, tci = handle_modifiers p_sym_mod in
     let pdata_prv = opaq || expo = Privat in
     (match p_sym_def, opaq, prop, mstrat with
      | false, true, _, _ -> fatal pos "Symbol declarations cannot be opaque."
@@ -564,7 +587,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
             in
             (* Add the symbol in the signature. *)
             fst (Sig_state.add_symbol
-                   ss expo prop mstrat opaq p_sym_nam declpos a impl d)
+                   ss expo prop mstrat opaq p_sym_nam declpos a impl tc tci d)
         | P_proof_end ->
             (* Check that the proof is indeed finished. *)
             if not (finished ps) then
@@ -579,7 +602,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
             (* Add the symbol in the signature. *)
             Console.out 2 (Color.gre "symbol %a : %a") uid id term a;
             fst (Sig_state.add_symbol
-                   ss expo prop mstrat opaq p_sym_nam declpos a impl d)
+                   ss expo prop mstrat opaq p_sym_nam declpos a impl tc tci d)
       in
       (* Create the proof state. *)
       let pdata_state =
@@ -600,10 +623,10 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
           else
             {proof_name = p_sym_nam; proof_term = None; proof_goals}
         in
-        Tactic.tac_solve pos ps
+        Tactic.tac_solve pos ss ps
       in
       if p_sym_prf = None && not (finished pdata_state) then wrn pos
-        "Some metavariables could not be solved: a proof must be given";
+        "Some metavariables could not be solved: a proof must be given.";
       { pdata_sym_pos=p_sym_nam.pos; pdata_state; pdata_proof
       ; pdata_finalize; pdata_end_pos=pe.pos; pdata_prv }, qres
     in

@@ -19,8 +19,8 @@ exception SyntaxError of bool * strloc
 
 let syntax_error
  : ?recoverable:bool -> Lexing.position * Lexing.position -> string -> 'a
- = fun ?(recoverable=true) pos msg ->
-    raise (SyntaxError (recoverable,Pos.make_pos pos msg))
+ = fun ?(recoverable=true) lps msg ->
+    raise (SyntaxError (recoverable, Pos.make_pos lps msg))
 
 (* raises an unrecoverable lexing error; do not use in the parser *)
 let fail : lexbuf -> string -> 'a = fun lb msg ->
@@ -67,6 +67,7 @@ type token =
   | INDUCTIVE
   | INFIX
   | INJECTIVE
+  | INSTANCE
   | LET
   | NOTATION
   | OPAQUE
@@ -98,6 +99,7 @@ type token =
   | TRY
   | TYPE_QUERY
   | TYPE_TERM
+  | TYPECLASS
   | UNIF_RULE
   | VERBOSE
   | WHY3
@@ -352,6 +354,7 @@ let rec token ~allow_rocq_syntax lb =
   | "inductive" -> INDUCTIVE
   | "infix" -> INFIX
   | "injective" -> INJECTIVE
+  | "instance" -> INSTANCE
   | "left" -> SIDE(Pratter.Left)
   | "let" -> LET
   | "notation" -> NOTATION
@@ -386,6 +389,7 @@ let rec token ~allow_rocq_syntax lb =
   | "symmetry" -> SYMMETRY
   | "try" -> TRY
   | "type" -> TYPE_QUERY
+  | "typeclass" -> TYPECLASS
   | "TYPE" -> TYPE_TERM
   | "unif_rule" -> UNIF_RULE
   | "verbose" -> VERBOSE
