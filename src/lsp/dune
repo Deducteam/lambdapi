@@ -1,5 +1,19 @@
+(rule
+ (targets lp_lsp_completions.ml)
+ (deps
+  ../../misc/gen_completions.ml
+  ../../doc/tactics.rst
+  ../../doc/tacticals.rst
+  ../../doc/equality.rst)
+ (action
+  (with-stdout-to lp_lsp_completions.ml
+   (run %{exe:../../misc/gen_completions.exe}
+    %{dep:../../doc/tactics.rst}
+    %{dep:../../doc/tacticals.rst}
+    %{dep:../../doc/equality.rst}))))
+
 (library
  (name lsp)
  (public_name lambdapi.lsp)
- (modules lsp_base lsp_io lp_doc lp_lsp)
+ (modules lsp_base lsp_io lp_doc lp_lsp lp_lsp_completions)
  (libraries yojson lambdapi.handle lambdapi.pure))

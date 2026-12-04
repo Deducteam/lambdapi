@@ -1,0 +1,3 @@
+(executable
+ (name gen_completions)
+ (libraries lambdapi.lplib))
