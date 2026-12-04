@@ -5,9 +5,9 @@ open Term
     counts steps to check for progress. *)
 val set_steps : int ref -> unit
 
-(** Controlling reduction for AC needs. 
+(** Controlling reduction for AC needs.
     For the efficiency of the algorithms described below, it is
-    important to stop reducing as soon as the expected AC symbols 
+    important to stop reducing as soon as the expected AC symbols
     appears. E.g. when computing the aliens of [s t1 t2], and [t1]
     reduces to [s u1 u2], it would not make sense to apply rewrite
     rules of [s] on [s u1 u2] alone. It is better to gather *all*
@@ -33,7 +33,7 @@ type stack = term list
 (** [commu_stk whnf stk] normalizes a stack w.r.t commutativity.
     If [stk] is of the form [t1;t2] then both [t1] and [t2] are
     normalized with [whnf]. Then the normal form are compared and
-    if the nf of [t1] is greater than the nf of [t2], they are 
+    if the nf of [t1] is greater than the nf of [t2], they are
     swapped.
     The order on terms only applies to head noral forms (as returned
     by [whnf]). There is an unspecified order on head kind (abstractions,
@@ -47,9 +47,9 @@ val commu_stk : (term -> term) -> stack -> stack
     normalization of [s t1 t2], by applying AC rules which means
     that [t1] and [t2] are reduced to check whether they are built
     on [s]. [whnf] is used for that purpose.
-    This process is repeated recursively to eventually get 
+    This process is repeated recursively to eventually get
     a list of "aliens" [a1..an] such that none of them reduces to an
-    [s u1 u2]. 
+    [s u1 u2].
     Then this list is sorted according to the order described above.
     Finally [match_fun] is applied to each prefix (of length >=2) to
     check whether a rewrite rule applies.
@@ -62,7 +62,7 @@ val commu_stk : (term -> term) -> stack -> stack
     Matching resumes on this list at the longest common prefix of  [l']
     and [ak+i..an].
 
-    Note regarding reduction restriction: when computing aliens, 
+    Note regarding reduction restriction: when computing aliens,
     reduction has to be restricted. However, when sorting aliens, we
     use unrestricted reduction. *)
 val ac_whnf_stk :
