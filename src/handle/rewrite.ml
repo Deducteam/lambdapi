@@ -350,7 +350,7 @@ let rec replace_wild_by_tref : term -> term = fun t ->
   match unfold t with
   | Wild -> mk_TRef(Timed.ref None)
   | Appl(t,u) ->
-    mk_Appl_not_canonical(replace_wild_by_tref t, replace_wild_by_tref u)
+    mk_Appl(replace_wild_by_tref t, replace_wild_by_tref u)
   | Abst(a,b) ->
     let x,b = unbind b in
     mk_Abst(replace_wild_by_tref a,

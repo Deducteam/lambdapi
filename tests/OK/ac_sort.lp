@@ -198,20 +198,17 @@ symbol rev20 ≔
   T009 + T008 + T007 + T006 + T005 + T004 + T003 + T002 + T001 + T000;
 
 symbol rev30 ≔
-  T039 + T038 + T037 + T036 + T035 + T034 + T033 + T032 + T031 + T030 +
   T029 + T028 + T027 + T026 + T025 + T024 + T023 + T022 + T021 + T020 +
   T019 + T018 + T017 + T016 + T015 + T014 + T013 + T012 + T011 + T010 +
   T009 + T008 + T007 + T006 + T005 + T004 + T003 + T002 + T001 + T000;
 
 symbol rev40 ≔
-  T049 + T048 + T047 + T046 + T045 + T044 + T043 + T042 + T041 + T040 +
   T039 + T038 + T037 + T036 + T035 + T034 + T033 + T032 + T031 + T030 +
   T029 + T028 + T027 + T026 + T025 + T024 + T023 + T022 + T021 + T020 +
   T019 + T018 + T017 + T016 + T015 + T014 + T013 + T012 + T011 + T010 +
   T009 + T008 + T007 + T006 + T005 + T004 + T003 + T002 + T001 + T000;
 
 symbol rev50 ≔
-  T059 + T058 + T057 + T056 + T055 + T054 + T053 + T052 + T051 + T050 +
   T049 + T048 + T047 + T046 + T045 + T044 + T043 + T042 + T041 + T040 +
   T039 + T038 + T037 + T036 + T035 + T034 + T033 + T032 + T031 + T030 +
   T029 + T028 + T027 + T026 + T025 + T024 + T023 + T022 + T021 + T020 +
@@ -283,55 +280,24 @@ symbol rev500 ≔
   rev400;
 
 //*********************** Tests **********************
-// 1. simple AC normalization
+// 1. simple AC normalization (sorting a reversed list)
 
-//debug +ew;
 //compute ⇧ rev2;
-/*compute ⇧ rev5;
-compute ⇧ rev10;
-compute ⇧ rev12;
-compute ⇧ rev15;*/
+//compute ⇧ rev5;
+//compute ⇧ rev10;
+//compute ⇧ rev12;
+//compute ⇧ rev15;
 //compute ⇧ rev20;
-/*
-//2  ac: 1	insert: 2	perm: 1
-//5  ac: 4	insert: 14	perm: 10
-//10 ac: 9	insert: 54	perm: 45
-//12 ac: 11	insert: 77	perm: 66
-//15 ac: 14	insert: 119	perm: 105
-//20 ac: 19	insert: 209	perm: 190
-//compute ⇧ rev30; //user	0m0,35s
-//compute ⇧ rev40; //user	0m0,57s
-//compute ⇧ rev50; //user	0m0,93s
-//compute ⇧ rev100; //user	0m3.600s
-//compute ⇧ rev200; //user	0m26s
-// no RW user	0m0,452s
-// with rw ac: 199	insert: 20099	perm: 19900
-
-// with RW  user	0m10,058s
-//ac: 19900	insert: 1353200	perm: 19900
-// +ac tagging
-//shr: 101	tag: 199 	cut: 198	ac: 1	insert: 200	perm: 19900
-//user	0m0,304s
-// RW, tags
-//user	0m0,577s
-//shr: 101	tag: 199 	cut: 19899	ac: 1	insert: 200	perm: 19900
-
-//compute ⇧ rev300; //
-// no RW
-//user	0m0,863s
-//ac: 299	insert: 45149	perm: 44850
-// no rw, tags
-//user	0m0,558s
-//shr: 201	tag: 299 	cut: 298	ac: 1	insert: 300	perm: 44850
-
-//compute ⇧ rev400; //
-// no RW
-//user	0m1,502s
-// ac: 399	insert: 80199	perm: 79800
-// no rw, tags
-//user	0m0,926s
-//shr: 301	tag: 399 	cut: 398	ac: 1	insert: 400	perm: 79800
-*/
+//compute ⇧ rev30;
+//compute ⇧ rev40;
+//compute ⇧ rev50;
+//compute ⇧ rev100;
+//compute ⇧ rev200;
+//compute ⇧ rev300;
+//compute ⇧ rev400;
+//compute ⇧ rev500;
+//ac: 1	ac_match: 499	cmp: 2715	perm: 2216
+// 1 ac call, matching in n-1 positions, comparison in n.log n
 
 // 2. double AC normalization
 //compute ⇧ (rev2 + rev2);
@@ -340,296 +306,46 @@ compute ⇧ rev15;*/
 //compute ⇧ (rev12 + rev12);
 //compute ⇧ (rev15 + rev15);
 //compute ⇧ (rev20 + rev20);
-//ac: 3	insert: 9	perm: 3
-//ac: 9	insert: 54	perm: 30
-//ac: 19	insert: 209	perm: 135
-//ac: 23	insert: 299	perm: 198
-//ac: 29	insert: 464	perm: 315
-//ac: 39	insert: 819	perm: 570
-// ac: # of +
-// perm: 3n(n-1)/2
-
-//compute ⇧ (rev200 + rev200);
-//user	0m1,320s
-//shr: 601	tag: 20299 	cut: 59303	ac: 200	insert: 20499	perm: 59700
-
 //compute ⇧ (rev100 + rev100);
+//compute ⇧ (rev200 + rev200);
 //compute ⇧ (rev500 + rev500);
+//ac: 1	ac_match: 999	cmp: 6869	perm: 4876
+// as before...
 
-
-// Rewrites rules AC symbol appears on rhs, the term has to be AC-normalized
-// Howerver, we should be able to notice that $y is already sorted...
-// this means 1 insert, constant time
-rule add (var $x) (var $x) ↪ var $x
-with add (var $x) (add (var $x) $y) ↪ add (var $x) $y;
+rule add (var $x) (var $x) ↪ var $x;
+// unnecessary rule:
+//rule add (var $x) (add (var $x) $y) ↪ add (var $x) $y;
 
 // 3. simple AC normalization + rewrite rule (never applied)
-debug +ew;
+//debug +ewj;
 //compute ⇧ rev2;
-compute ⇧ rev5; //slow aliens ac: 16	insert: 46	perm: 10
+//compute ⇧ rev5;
 //compute ⇧ rev10;
 //compute ⇧ rev12;
 //compute ⇧ rev15;
 //compute ⇧ rev20;
-// added aco in whnd_stk but not tree_walk
-//2  ac: 1	insert: 2	perm: 1
-//5  ac: 10	insert: 30	perm: 10
-//10 ac: 45	insert: 210	perm: 45
-//12 ac: 66	insert: 352	perm: 66
-//15 ac: 105	insert: 665	perm: 105
-//20 ac: 190	insert: 1520	perm: 190
-// ac=perm: n(n-1)/2
+//compute ⇧ rev500;
+//ac: 1	ac_match: 499	cmp: 2715	perm: 2216
+// as before: the rewrite rule does not interfere
 
 // 4. double AC normalization + rewrite rule (applied n times)
 
 //debug +ew;
+//debug +j;
 //compute ⇧ (rev2 + rev2);
-//tag: 5 	cut: 5	ac: 2	insert: 7	perm: 3
-//compute ⇧ ((T002 + T001 + T000) + (T002 + T001 + T000)); // untag ac: 9	insert: 29	perm: 9
-//tag: 15 	cut: 20	ac: 5	insert: 20	perm: 9
-
+//ac: 1	ac_match: 5	cmp: 9	perm: 2
 //compute ⇧ (rev5 + rev5);
-//shr: 11	tag: 0 	cut: 0	ac: 25	insert: 100	perm: 30
-//tag: 93 	cut: 140	ac: 27	insert: 120	perm: 30
-//tag: 309 	cut: 0  	ac: 109	insert: 418	perm: 30
-
-
 //compute ⇧ (rev10 + rev10);
+//ac: 1	ac_match: 29	cmp: 90	perm: 37
 //compute ⇧ (rev12 + rev12);
 //compute ⇧ (rev15 + rev15);
 //compute ⇧ (rev20 + rev20);
+//ac: 1	ac_match: 59	cmp: 207	perm: 96
 //compute ⇧ (rev30 + rev30);
-//2  ac: 4	insert: 11	perm: 3
-//5  ac: 25	insert: 100	perm: 30
-//10 ac: 100	insert: 575	perm: 135
-//12 ac: 144	insert: 926	perm: 198
-//15 ac: 225	insert: 1675	perm: 315
-//20 ac: 400	insert: 3650	perm: 570
-
-// with ac whnf tag
-//shr: 5	tag: 7 	cut: 1	ac: 4	insert: 11	perm: 3
-//shr: 11	tag: 72 	cut: 38	ac: 23	insert: 95	perm: 30
-//shr: 21	tag: 447 	cut: 328	ac: 93	insert: 540	perm: 135
-//shr: 25	tag: 737 	cut: 570	ac: 135	insert: 872	perm: 198
-//shr: 31	tag: 1372 	cut: 1118	ac: 213	insert: 1585	perm: 315
-//shr: 41	tag: 3097 	cut: 2658	ac: 383	insert: 3480	perm: 570
-
-
-/* insertion sort
-+no rw, 1 side:
-shr: 1	tag: 1  	cut: 0	ac: 1	insert: 2	perm: 1
-shr: 1	tag: 4  	cut: 3	ac: 1	insert: 5	perm: 10
-shr: 1	tag: 9  	cut: 8	ac: 1	insert: 10	perm: 45
-shr: 1	tag: 11 	cut: 10	ac: 1	insert: 12	perm: 66
-shr: 1	tag: 14 	cut: 13	ac: 1	insert: 15	perm: 105
-shr: 1	tag: 19 	cut: 18	ac: 1	insert: 20	perm: 190
-
-+no rw, 2 sides:
-shr: 3	tag: 3  	cut: 2	ac: 1	insert: 4	perm: 3
-shr: 3	tag: 9  	cut: 8	ac: 1	insert: 10	perm: 30
-shr: 3	tag: 19 	cut: 18	ac: 1	insert: 20	perm: 135
-shr: 3	tag: 23 	cut: 22	ac: 1	insert: 24	perm: 198
-shr: 3	tag: 29 	cut: 28	ac: 1	insert: 30	perm: 315
-shr: 3	tag: 39 	cut: 38	ac: 1	insert: 40	perm: 570
-
-+rw, 1 side:
-shr: 1	tag: 1  	cut: 0  	ac: 1	insert: 2	perm: 1
-shr: 1	tag: 4  	cut: 9  	ac: 1	insert: 5	perm: 10
-shr: 1	tag: 9  	cut: 44  	ac: 1	insert: 10	perm: 45
-shr: 1	tag: 11 	cut: 65 	ac: 1	insert: 12	perm: 66
-shr: 1	tag: 14 	cut: 104	ac: 1	insert: 15	perm: 105
-shr: 1	tag: 19 	cut: 189	ac: 1	insert: 20	perm: 190
-
-+rw, 2 sides:
-shr: 5	tag: 4  	cut: 2  	ac: 2	insert: 6	perm: 3
-shr: 11	tag: 19 	cut: 23 	ac: 5	insert: 24	perm: 30
-shr: 21	tag: 64 	cut: 118	ac: 10	insert: 74	perm: 135
-shr: 25	tag: 89 	cut: 177	ac: 12	insert: 101	perm: 198
-shr: 31	tag: 134 	cut: 288	ac: 15	insert: 149	perm: 315
-shr: 41	tag: 229 	cut: 533	ac: 20	insert: 249	perm: 570
-
-*/
-/* mixed merge sort
-
-shr: 1	tag: 1  	cut: 0	ac: 1	insert: 1	perm: 1
-shr: 1	tag: 4  	cut: 3	ac: 1	insert: 4	perm: 6
-shr: 1	tag: 9  	cut: 8	ac: 1	insert: 9	perm: 17
-shr: 1	tag: 11 	cut: 10	ac: 1	insert: 11	perm: 20
-shr: 1	tag: 14 	cut: 13	ac: 1	insert: 14	perm: 28
-shr: 1	tag: 19 	cut: 18	ac: 1	insert: 19	perm: 44
-
-shr: 3	tag: 3  	cut: 2	ac: 1	insert: 3	perm: 5
-shr: 3	tag: 9  	cut: 8	ac: 1	insert: 9	perm: 22
-shr: 3	tag: 19 	cut: 18	ac: 1	insert: 19	perm: 55
-shr: 3	tag: 23 	cut: 22	ac: 1	insert: 23	perm: 71
-shr: 3	tag: 29 	cut: 28	ac: 1	insert: 29	perm: 93
-shr: 3	tag: 39 	cut: 38	ac: 1	insert: 39	perm: 134
-
-shr: 1	tag: 1  	cut: 0  	ac: 1	insert: 1	perm: 1
-shr: 1	tag: 4  	cut: 9  	ac: 1	insert: 4	perm: 6
-shr: 1	tag: 9  	cut: 44 	ac: 1	insert: 9	perm: 17
-shr: 1	tag: 11 	cut: 65 	ac: 1	insert: 11	perm: 20
-shr: 1	tag: 14 	cut: 104	ac: 1	insert: 14	perm: 28
-shr: 1	tag: 19 	cut: 189	ac: 1	insert: 19	perm: 44
-
-shr: 5	tag: 4  	cut: 2  	ac: 2	insert: 3	perm: 5
-shr: 11	tag: 19 	cut: 23 	ac: 5	insert: 9	perm: 22
-shr: 21	tag: 64 	cut: 118	ac: 10	insert: 19	perm: 55
-shr: 25	tag: 89 	cut: 177	ac: 12	insert: 23	perm: 71
-shr: 31	tag: 134 	cut: 288	ac: 15	insert: 29	perm: 93
-shr: 41	tag: 229 	cut: 533	ac: 20	insert: 39	perm: 134
-
-
-*/
-//compute ⇧ rev500; //
-// no RW
-// user	0m2,232s
-// ac: 499	insert: 125249	perm: 124750
-// no rw, tags
-//user	0m1,436s
-//shr: 401	tag: 499 	cut: 498	ac: 1	insert: 500	perm: 124750
-// RW, tags
-//user	0m3,322s
-//shr: 401	tag: 499 	cut: 124749	ac: 1	insert: 500	perm: 124750
-
+//ac: 1	ac_match: 89	cmp: 338	perm: 163
 //compute ⇧ (rev100 + rev100);
-//compute ⇧ (rev500 + rev500);
-//user	0m7,858s
-//shr: 1801	tag: 125749 	cut: 373253	ac: 500	insert: 126249	perm: 374250
-
-/*
-shr: 1	tag: 2  	cut: 0  	ac: 1	insert: 1	perm: 1
-shr: 1	tag: 8  	cut: 3  	ac: 1	insert: 4	perm: 6
-shr: 1	tag: 18 	cut: 8  	ac: 1	insert: 9	perm: 17
-shr: 1	tag: 22 	cut: 10 	ac: 1	insert: 11	perm: 20
-shr: 1	tag: 28 	cut: 13 	ac: 1	insert: 14	perm: 28
-shr: 1	tag: 38 	cut: 18 	ac: 1	insert: 19	perm: 44
-
-shr: 3	tag: 6  	cut: 2  	ac: 1	insert: 3	perm: 5
-shr: 3	tag: 18 	cut: 8  	ac: 1	insert: 9	perm: 22
-shr: 3	tag: 38 	cut: 18 	ac: 1	insert: 19	perm: 55
-shr: 3	tag: 46 	cut: 22 	ac: 1	insert: 23	perm: 71
-shr: 3	tag: 58 	cut: 28 	ac: 1	insert: 29	perm: 93
-shr: 3	tag: 78 	cut: 38 	ac: 1	insert: 39	perm: 134
-
-shr: 1	tag: 2  	cut: 0  	ac: 1	insert: 1	perm: 1
-shr: 1	tag: 14 	cut: 9  	ac: 1	insert: 4	perm: 6
-shr: 1	tag: 54 	cut: 44 	ac: 1	insert: 9	perm: 17
-shr: 1	tag: 77 	cut: 65 	ac: 1	insert: 11	perm: 20
-shr: 1	tag: 119 	cut: 104	ac: 1	insert: 14	perm: 28
-shr: 1	tag: 209 	cut: 189	ac: 1	insert: 19	perm: 44
-
-shr: 5	tag: 8  	cut: 2  	ac: 2	insert: 3	perm: 5
-shr: 11	tag: 47 	cut: 23 	ac: 5	insert: 9	perm: 22
-shr: 21	tag: 172 	cut: 98 	ac: 10	insert: 19	perm: 55
-shr: 25	tag: 243 	cut: 142	ac: 12	insert: 23	perm: 71
-shr: 31	tag: 372 	cut: 223	ac: 15	insert: 29	perm: 93
-shr: 41	tag: 647 	cut: 398	ac: 20	insert: 39	perm: 134
-
-500: shr: 1801	tag: 376247 	cut: 249998	ac: 500	insert: 999	perm: 5942
-
-
-BEFORE shr_cut: 
-shr: 1576	cut_shr: 1566   	tag: 2  	cut: 0  	ac: 1	insert: 1	perm: 1
-shr: 158	cut_shr: 94     	tag: 14 	cut: 9  	ac: 1	insert: 4	perm: 6
-shr: 530	cut_shr: 296    	tag: 54 	cut: 44 	ac: 1	insert: 9	perm: 17
-shr: 732	cut_shr: 402    	tag: 77 	cut: 65 	ac: 1	insert: 11	perm: 20
-shr: 1102	cut_shr: 598    	tag: 119 	cut: 104	ac: 1	insert: 14	perm: 28
-shr: 1884	cut_shr: 1010   	tag: 209 	cut: 189	ac: 1	insert: 19	perm: 44
-
-shr: 88 	cut_shr: 64     	tag: 8  	cut: 2  	ac: 2	insert: 3	perm: 5
-shr: 371	cut_shr: 245    	tag: 47 	cut: 23 	ac: 5	insert: 9	perm: 22
-shr: 1172	cut_shr: 716    	tag: 172 	cut: 98 	ac: 10	insert: 19	perm: 55
-shr: 1610	cut_shr: 966    	tag: 243 	cut: 142	ac: 12	insert: 23	perm: 71
-shr: 2383	cut_shr: 1397   	tag: 372 	cut: 223	ac: 15	insert: 29	perm: 93
-shr: 4000	cut_shr: 2284   	tag: 647 	cut: 398	ac: 20	insert: 39	perm: 134
-
-shr: 2025384	cut_shr: 1184388	tag: 376247 	cut: 249998	ac: 500	insert: 999	perm: 5942
-
-WITH cut_shr: 
-whnf: 20	 shr: 28	cut_shr: 21	tag: 2  	AC cut: 0	AC norm: 1	perm: 1
-whnf: 78	 shr: 107	cut_shr: 73	tag: 8  	AC cut: 3	AC norm: 1	perm: 6
-whnf: 220	 shr: 304	cut_shr: 205	tag: 18 	AC cut: 8	AC norm: 1	perm: 17
-whnf: 288	 shr: 401	cut_shr: 269	tag: 22 	AC cut: 10	AC norm: 1	perm: 20
-whnf: 412	 shr: 576	cut_shr: 387	tag: 28 	AC cut: 13	AC norm: 1	perm: 28
-whnf: 664	 shr: 933	cut_shr: 629	tag: 38 	AC cut: 18	AC norm: 1	perm: 44
-whnf: 56	 shr: 77	cut_shr: 58	tag: 6  	AC cut: 2	AC norm: 1	perm: 5
-whnf: 198	 shr: 267	cut_shr: 188	tag: 18 	AC cut: 8	AC norm: 1	perm: 22
-whnf: 524	 shr: 713	cut_shr: 494	tag: 38 	AC cut: 18	AC norm: 1	perm: 55
-whnf: 688	 shr: 939	cut_shr: 650	tag: 46 	AC cut: 22	AC norm: 1	perm: 71
-whnf: 960	 shr: 1319	cut_shr: 910	tag: 58 	AC cut: 28	AC norm: 1	perm: 93
-whnf: 1502	 shr: 2081	cut_shr: 1432	tag: 78 	AC cut: 38	AC norm: 1	perm: 134
-
-whnf: 24040	 shr: 34939	cut_shr: 23650	tag: 398 	AC cut: 198	AC norm: 1	perm: 923
-whnf: 522878	 shr: 777385	cut_shr: 682896	tag: 1998 	AC cut: 998	AC norm: 1	perm: 5942
-
-whnf: 25	 shr: 33	cut_shr: 23	tag: 2  	AC cut: 0	AC norm: 1	perm: 1
-whnf: 128	 shr: 157	cut_shr: 93	tag: 14 	AC cut: 9	AC norm: 1	perm: 6
-whnf: 445	 shr: 529	cut_shr: 295	tag: 54 	AC cut: 44	AC norm: 1	perm: 17
-whnf: 618	 shr: 731	cut_shr: 401	tag: 77 	AC cut: 65	AC norm: 1	perm: 20
-whnf: 937	 shr: 1101	cut_shr: 597	tag: 119 	AC cut: 104	AC norm: 1	perm: 28
-whnf: 1614	 shr: 1883	cut_shr: 1009	tag: 209 	AC cut: 189	AC norm: 1	perm: 44
-whnf: 62	 shr: 85	cut_shr: 61	tag: 8  	AC cut: 2	AC norm: 2	perm: 5
-whnf: 294	 shr: 368	cut_shr: 242	tag: 38 	AC cut: 23	AC norm: 5	perm: 22
-whnf: 970	 shr: 1169	cut_shr: 713	tag: 148 	AC cut: 98	AC norm: 10	perm: 55
-whnf: 1344	 shr: 1607	cut_shr: 963	tag: 213 	AC cut: 142	AC norm: 12	perm: 71
-whnf: 2006	 shr: 2380	cut_shr: 1394	tag: 333 	AC cut: 223	AC norm: 15	perm: 93
-whnf: 3398	 shr: 3997	cut_shr: 2281	tag: 593 	AC cut: 398	AC norm: 20	perm: 134
-
-whnf: 73536	 shr: 84535	cut_shr: 43939	tag: 14953 	AC cut: 9998	AC norm: 100	perm: 923
-whnf: 1770374	 shr: 2025381	cut_shr: 1184385	tag: 374753 	AC cut: 249998	AC norm: 500	perm: 5942
-
-no tagging:
-pwhnf: 4	idwhnf: 16	   shr: 28	cutshr: 21	AC tag: 0 	AC cut: 0	AC norm: 1	perm: 1
-pwhnf: 10	idwhnf: 89	   shr: 128	cutshr: 85	AC tag: 0 	AC cut: 0	AC norm: 4	perm: 6
-pwhnf: 20	idwhnf: 316	   shr: 420	cutshr: 277	AC tag: 0 	AC cut: 0	AC norm: 9	perm: 17
-pwhnf: 24	idwhnf: 439	   shr: 576	cutshr: 379	AC tag: 0 	AC cut: 0	AC norm: 11	perm: 20
-pwhnf: 30	idwhnf: 668	   shr: 862	cutshr: 569	AC tag: 0 	AC cut: 0	AC norm: 14	perm: 28
-pwhnf: 40	idwhnf: 1155	   shr: 1464	cutshr: 971	AC tag: 0 	AC cut: 0	AC norm: 19	perm: 44
-pwhnf: 10	idwhnf: 57	   shr: 88	cutshr: 64	AC tag: 0 	AC cut: 0	AC norm: 3	perm: 5
-pwhnf: 22	idwhnf: 292	   shr: 383	cutshr: 260	AC tag: 0 	AC cut: 0	AC norm: 9	perm: 22
-pwhnf: 42	idwhnf: 1013	   shr: 1244	cutshr: 836	AC tag: 0 	AC cut: 0	AC norm: 19	perm: 55
-pwhnf: 50	idwhnf: 1419	   shr: 1720	cutshr: 1156	AC tag: 0 	AC cut: 0	AC norm: 23	perm: 71
-pwhnf: 62	idwhnf: 2144	   shr: 2565	cutshr: 1722	AC tag: 0 	AC cut: 0	AC norm: 29	perm: 93
-pwhnf: 82	idwhnf: 3681	   shr: 4342	cutshr: 2914	AC tag: 0 	AC cut: 0	AC norm: 39	perm: 134
-
-pwhnf: 4	idwhnf: 21	   shr: 33	cutshr: 23	AC tag: 0 	AC cut: 0	AC norm: 1	perm: 1
-pwhnf: 10	idwhnf: 175	   shr: 214	cutshr: 125	AC tag: 0 	AC cut: 0	AC norm: 10	perm: 6
-pwhnf: 20	idwhnf: 937	   shr: 1041	cutshr: 607	AC tag: 0 	AC cut: 0	AC norm: 45	perm: 17
-pwhnf: 24	idwhnf: 1484	   shr: 1621	cutshr: 951	AC tag: 0 	AC cut: 0	AC norm: 66	perm: 20
-pwhnf: 30	idwhnf: 2649	   shr: 2843	cutshr: 1689	AC tag: 0 	AC cut: 0	AC norm: 105	perm: 28
-pwhnf: 40	idwhnf: 5696	   shr: 6005	cutshr: 3631	AC tag: 0 	AC cut: 0	AC norm: 190	perm: 44
-pwhnf: 12	idwhnf: 61	   shr: 96	cutshr: 67	AC tag: 0 	AC cut: 0	AC norm: 4	perm: 5
-pwhnf: 30	idwhnf: 470	   shr: 574	cutshr: 369	AC tag: 0 	AC cut: 0	AC norm: 25	perm: 22
-pwhnf: 60	idwhnf: 2341	   shr: 2600	cutshr: 1655	AC tag: 0 	AC cut: 0	AC norm: 100	perm: 55
-pwhnf: 72	idwhnf: 3648	   shr: 3983	cutshr: 2539	AC tag: 0 	AC cut: 0	AC norm: 144	perm: 71
-pwhnf: 90	idwhnf: 6347	   shr: 6811	cutshr: 4351	AC tag: 0 	AC cut: 0	AC norm: 225	perm: 93
-pwhnf: 120	idwhnf: 13234	   shr: 13953	cutshr: 8953	AC tag: 0 	AC cut: 0	AC norm: 400	perm: 134
-
-whnf: 20	 shr: 28	cut_shr: 21	tag: 0 	AC cut: 0	AC norm: 1	perm: 1
-whnf: 99	 shr: 128	cut_shr: 85	tag: 0 	AC cut: 0	AC norm: 4	perm: 6
-whnf: 336	 shr: 420	cut_shr: 277	tag: 0 	AC cut: 0	AC norm: 9	perm: 17
-whnf: 463	 shr: 576	cut_shr: 379	tag: 0 	AC cut: 0	AC norm: 11	perm: 20
-whnf: 698	 shr: 862	cut_shr: 569	tag: 0 	AC cut: 0	AC norm: 14	perm: 28
-whnf: 1195	 shr: 1464	cut_shr: 971	tag: 0 	AC cut: 0	AC norm: 19	perm: 44
-whnf: 67	 shr: 88	cut_shr: 64	tag: 0 	AC cut: 0	AC norm: 3	perm: 5
-whnf: 314	 shr: 383	cut_shr: 260	tag: 0 	AC cut: 0	AC norm: 9	perm: 22
-whnf: 1055	 shr: 1244	cut_shr: 836	tag: 0 	AC cut: 0	AC norm: 19	perm: 55
-whnf: 1469	 shr: 1720	cut_shr: 1156	tag: 0 	AC cut: 0	AC norm: 23	perm: 71
-whnf: 2206	 shr: 2565	cut_shr: 1722	tag: 0 	AC cut: 0	AC norm: 29	perm: 93
-whnf: 3763	 shr: 4342	cut_shr: 2914	tag: 0 	AC cut: 0	AC norm: 39	perm: 134
-
-whnf: 25	 shr: 33	cut_shr: 23	tag: 0 	AC cut: 0	AC norm: 1	perm: 1
-whnf: 185	 shr: 214	cut_shr: 125	tag: 0 	AC cut: 0	AC norm: 10	perm: 6
-whnf: 957	 shr: 1041	cut_shr: 607	tag: 0 	AC cut: 0	AC norm: 45	perm: 17
-whnf: 1508	 shr: 1621	cut_shr: 951	tag: 0 	AC cut: 0	AC norm: 66	perm: 20
-whnf: 2679	 shr: 2843	cut_shr: 1689	tag: 0 	AC cut: 0	AC norm: 105	perm: 28
-whnf: 5736	 shr: 6005	cut_shr: 3631	tag: 0 	AC cut: 0	AC norm: 190	perm: 44
-whnf: 73	 shr: 96	cut_shr: 67	tag: 0 	AC cut: 0	AC norm: 4	perm: 5
-whnf: 500	 shr: 574	cut_shr: 369	tag: 0 	AC cut: 0	AC norm: 25	perm: 22
-whnf: 2401	 shr: 2600	cut_shr: 1655	tag: 0 	AC cut: 0	AC norm: 100	perm: 55
-whnf: 3720	 shr: 3983	cut_shr: 2539	tag: 0 	AC cut: 0	AC norm: 144	perm: 71
-whnf: 6437	 shr: 6811	cut_shr: 4351	tag: 0 	AC cut: 0	AC norm: 225	perm: 93
-whnf: 13354	 shr: 13953	cut_shr: 8953	tag: 0 	AC cut: 0	AC norm: 400	perm: 134
-
-*/
+//ac: 1	ac_match: 299	cmp: 1278	perm: 699
+compute ⇧ (rev500 + rev500); // takes less than 0.1s
+//ac: 1	ac_match: 1499	cmp: 7867	perm: 4876
+// 1 ac call
+// ac_match: matching on each position + 1 after each of (n/2) rw step

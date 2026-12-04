@@ -5,21 +5,17 @@ open Common open Debug
 open Term
 open Print
 
+let iflog msg =
+  if Logger.log_enabled() then Lazy.force msg
 
-let mk_Appl = mk_Appl_not_canonical
-
-let logger = ref {Logger.pp = fun _ -> assert false}
-(*let log_ac fmt = !logger.pp fmt*)
 let log_ac = Logger.make 'j' "AC  " "ac"
 let log_ac = log_ac.pp
-let log_conv = log_ac
-let log_whnf = log_ac
 
 let rsteps : int ref ref = ref (ref 0)
 let set_steps r = rsteps := r
 let incr_steps k = (* steps ref not exported *)
   Stdlib.incr !rsteps;
-  log_ac "## %s step: %d" k !(!rsteps)
+  iflog(lazy(log_ac "## %s step: %d" k !(!rsteps)))
 
 (** Counters and stats *)
 let counter, reset =
@@ -30,28 +26,25 @@ let counter, reset =
     r),
   (fun () -> List.iter (fun r -> r := 0) !l)
 
-let ins = counter ()
-let perm = counter ()
+let perm = counter()
 let ac = counter()
-let tag = counter()
-let ac_cut = counter()
-let shr = counter()
+let comp = counter()
+let ac_match = counter()
+let generic = counter () (*general purpose counter*)
+
+let incr_perm() =
+  incr perm;
+  incr_steps "perm"
 
 let stat() =
   out Stdlib.(!Error.err_fmt)
-    "shr: %d\ttag: %d \tcut: %d\tac: %d\tinsert: %d\tperm: %d\n"
-    !shr !tag !ac_cut !ac !ins !perm;
+    "ac: %d\tac_match: %d\tcmp: %d\tperm: %d\tgeneric: %d\n"
+    !ac !ac_match !comp !perm !generic;
   reset()
 
 let _ = at_exit stat
 
-
 (** {1 Simple term manipulations related to AC *)
-
-let is_c : sym -> bool = fun s ->
-  match s.sym_prop with Commu -> true | _ -> false
-let is_ac : sym -> bool = fun s ->
-  match s.sym_prop with AC _ -> true | _ -> false
 
 let on_ac_side s ~(left:'a->'b) ~(right:'a->'b) (x:'a) : 'b =
   match s.sym_prop with
@@ -83,46 +76,15 @@ let get2_args_or_ac t1 t2 ~ac ~nonac =
   | (h1,stk1),(h2,stk2) -> nonac h1 stk1 h2 stk2
 
 
-let full_ac_mv =
-  { meta_key   = -2
-  ; meta_type  = Timed.ref mk_Kind
-  ; meta_arity = 1
-  ; meta_value = let x = new_var "full_ac" in
-                 Timed.ref (Some(bind_mvar [|x|] (mk_Vari x))) }
-
-let tag_full_ac t = incr tag; mk_Meta(full_ac_mv,[|t|])
-
-let ac_mv =
-  { meta_key   = -1
-  ; meta_type  = Timed.ref mk_Kind
-  ; meta_arity = 1
-  ; meta_value = let x = new_var "ac" in
-                 Timed.ref (Some(bind_mvar [|x|] (mk_Vari x))) }
-
-let tag_ac t = incr tag; mk_Meta(ac_mv,[|t|])
-
-let term =
-  let v = ac_mv.meta_value in
-  fun ppf t ->
-  let bd = Timed.(!v) in
-  let b = Timed.(!print_meta_args) in
-  Timed.(print_meta_args := true);
-  Timed.(v := None);
-  Print.term ppf t;
-  Timed.(print_meta_args := b);
-  Timed.(v := bd)
-
-
 (** [app2 s t1 t2] builds the application of [s] to [t1] and [t2]. *)
 let app2 s t1 t2 = mk_Appl(mk_Appl(mk_Symb s, t1), t2)
-let app2_ac s t1 t2 = tag_ac(mk_Appl(mk_Appl(mk_Symb s, t1), t2))
 
 (** [left_comb (+) [t1;t2;t3]] generates [((t1+t2)+t3)]. *)
 let left_comb s =
   let rec comb acc ts =
     match ts with
-    | [] -> log_whnf(Color.yel"AC_whnf: %a") term acc; acc
-    | t::ts -> comb (app2_ac s acc t) ts
+    | [] -> acc
+    | t::ts -> comb (app2 s acc t) ts
   in
   function
   | [] -> assert false
@@ -132,8 +94,8 @@ let left_comb s =
 let right_comb s =
   let rec comb ts acc =
     match ts with
-    | [] -> log_whnf(Color.yel"AC_whnf: %a") term acc; acc
-    | t::ts -> comb ts (app2_ac s t acc)
+    | [] -> acc
+    | t::ts -> comb ts (app2 s t acc)
   in
   fun ts ->
   match List.rev ts with
@@ -142,7 +104,7 @@ let right_comb s =
 
 (** [comb s norm ts] computes the [norm]-form of the comb obtained by applying
     [s] to [ts]. *)
-let comb s =
+let add_ac s =
   on_ac_side s ~left:left_comb ~right:right_comb s
 
 
@@ -236,7 +198,7 @@ let norm_cmp norm : term effectful_comparison_function =
     get2_args_or_ac t1 t2
       ~ac:(fun f l1 l2 ->
         sharing_lexf (fpure Stdlib.compare) (flist cmp_nf)
-          (fun _ l -> comb f l)
+          (fun _ l -> add_ac f l)
           t1 t2 (List.length l1,l1) (List.length l2,l2))
       ~nonac:(fun h1 stk1 h2 stk2 ->
         (* 3-way lexico: first compare # of arguments, then the head, and
@@ -273,147 +235,221 @@ let norm_cmp norm : term effectful_comparison_function =
        so the order does not depend on the choice of [x]. *)
     let (x,t1,t2) = unbind2 b1 b2 in
     let (c,t1',t2') = cmp t1 t2 in
-    (c, bind_var x t1', bind_var x t2')
-  in cmp_nf (* assuming here that t1 and t2 are normalized,
-               otherwise call cmp. Maybe we can check... *)
+    (c, bind_var x t1', bind_var x t2') in
+ (* assuming here that t1 and t2 are normalized,
+    otherwise call cmp. Maybe we can check... *)
+  fun t1 t2 -> incr comp; cmp_nf t1 t2
 
-(** Merge sort utils *)
-(* The state of merge sort : an arbitrary list of sorted lists.
-   Each sorted list comes with its lenght so we don't recompute
-   it many times. We merge two sorted lists when they are of
-   comparable size. So an invariant is that the main list
-    contains list in strictly decreasing length. *)
-type 'a merge_list = ('a list * int) list
 
-(** We could be a little more lazy with insert_rev *)
+
+(** Insert [a] in [rbef] which is sorted in reverse order.
+    We could try to be a little more lazy with insert_rev.
+ *)
 let rec insert_rev order rbef a =
+  (*log_ac "insert_rev %a <= %a" (D.list term) rbef term a;*)
   match rbef with
   | [] -> [a]
   | (b::rbef) ->
-     let (c,a',b') = order b a in
-     if c > 0 then a'::b'::rbef else b'::insert_rev order rbef a'
+     let (c,b',a') = order b a in
+     (*log_ac "insert_rev comparison: %d (%a / %a)" c term a' term b';*)
+     (* if b > a... insert a in rbef *)
+     if c > 0 then (incr_perm(); b'::insert_rev order rbef a')
+     (* ... otherwise we are done *)
+     else
+       ((*log_ac "insert_rev done: %a" (D.list term) (a'::b'::rbef);*)
+        a'::b'::rbef)
 
-(** merge [al] *into* [bl]. We assume [rev acc @ bl] is sorted *and*
-    that bl is normal in a certain sense (which implies any prefix
-    is normal as well).
-    Returns the longest prefix of [bl] in which no element of [al]
-    has been inserted, and the reverse of all the remaining elements. *)
+(** [asymm_merge order al bl acc] merges [al] *into* [acc] and [bl].
+    Assuming that [List.rev acc @ bl] and [al] are sorted, it returns
+    [rbef,aft] such that [List.rev rbef @ aft] is sorted and [aft] is
+    a prefix of [bl]. *)
 let rec asymm_merge order al bl acc =
   match al,bl with
   | [], _ -> acc, bl
-  | _, [] -> (List.rev_append al acc, [])
+  | a::al, [] ->
+      asymm_merge order al [] (insert_rev order acc a)
   | a::al, b::bl ->
-     incr perm;
      let (c,a',b') = order a b in
      (* if a > b, b can be inserted directly in acc *)
-     if c > 0 then asymm_merge order (a'::al) bl (b'::acc)
+     if c > 0 then (incr_perm(); asymm_merge order (a'::al) bl (b'::acc))
      (* Otherwise a may have to be inserted anywhere in acc *)
      else asymm_merge order al (b'::bl) (insert_rev order acc a')
 
 
+(** Merging 2 sorted lists, with an accumulator.
+    The accumulator [acc] is a reverse sorted list that contains elements
+    smaller than both [al] and [bl].
+    Regarding permutation counting, we suppose [al] occurs before [bl],
+    so a permutation is required only when an element of [bl] is added
+    to [acc]
+ *)
 let rec merge2 order al bl acc =
   match al,bl with
   | [], _ -> List.rev_append acc bl
   | _, [] -> List.rev_append acc al
   | a::al, b::bl ->
-     incr perm;
      let (c,a',b') = order a b in
-     if c > 0 then merge2 order (a'::al) bl (b'::acc)
+     if c > 0 then (incr_perm(); merge2 order (a'::al) bl (b'::acc))
      else merge2 order al (b'::bl) (a'::acc)
 
-(* Add a sorted list to a merge state *)
-let rec add_elts order (l,n) (m:'amerge_list) : 'a merge_list =
-  log_ac "add_elts: %a" (D.list term) l;
-  match m with
-  | [] -> [(l,n)]
-  | (l',n') :: m when n>=n'->
-     add_elts order (merge2 order l l' [], n+n') m
-  | _ -> (l,n)::m
+(** Merge sort utils *)
 
-let rec sort order m =
-  match m with
-  | [] -> []
-  | [l,_] -> l
-  | (l,n)::(l',n')::m ->
-     sort order ((merge2 order l l' [],n+n')::m)
-
-let merge_ll order ll =
-  sort order
-    (List.fold_left (fun m l -> add_elts order (l,List.length l) m) [] ll)
+let merge_list order l = 
+  let rec of_list :term list list -> term list -> term list list =
+    fun acc l ->
+    match l,acc with
+    | [], _ -> acc
+    | a::l, [] -> of_list [[a]] l
+    | a::l, (b::l')::ll ->
+        let (c,a',b') = order a b in
+        if c>0 then of_list ([a']::(b'::l')::ll) l
+        else of_list ((a'::b'::l')::ll) l
+    | _::_, []::_ -> assert false in
+  let ll = of_list [] (List.rev l) in
+  (*log_ac "merge_list first round: %a" (D.list (D.list term)) ll;*)
+  let rec step acc ll =
+    match ll with
+      []|[_] -> (match List.rev (List.append ll acc) with
+                   [] -> [] | [l] -> l
+                   | ll ->
+                       (*log_ac "merge_list next round: %a" (D.list (D.list term)) ll;*)
+                       step [] ll)
+      | l1::l2::ll -> step (merge2 order l1 l2 []::acc) ll in
+  let l' = step [] ll in
+  (*log_ac "merge_list %a\n   ==> %a" (D.list term) l (D.list term) l';*)
+  l'
 
 
 (* End of merge sort *)
 
-(*let term_tag t =
-  match t with
-  | Bvar _ -> "Bvar"
-  | Vari _ -> "Vari"
-  | Type -> "TYPE"
-  | Kind -> "KIND"
-  | Symb _ -> "Symb"
-  | Prod _ -> "Prod"
-  | Abst _ -> "Abst"
-  | Appl _ -> "Appl"
-  | Meta _ -> "Meta"
-  | Patt _ -> "Patt"
-  | Plac _ -> "Plac"
-  | Wild -> "Wild"
-  | TRef _ -> "TRef"
-  | LLet _ -> "LLet"
- *)
-let rec has_ac_tags tags t =
-  match t with
-  | Meta(m,_) when List.memq m tags -> true
-  | Meta(m, ts) ->
-      begin
-        match Timed.(!(m.meta_value)) with
-        | None    -> false
-        | Some(b) ->
-           has_ac_tags tags (msubst b ts) (* /!\ msubst removes tags? *)
-      end
-  | TRef(r) ->
-      begin
-        match Timed.(!r) with
-        | None    -> false
-        | Some(v) -> has_ac_tags tags v
-      end
-  | _ -> false
-
-let is_ac_whnf = has_ac_tags [ac_mv; full_ac_mv]
-let is_full_ac_whnf = has_ac_tags [full_ac_mv]
-
 (** {1 AC normalization} *)
 
-(** Optimisation: when list is already sorted, return is linear time,
-    instead of going through merge sort which will be in O(n.log n).
-    This optimisation is currently disabled. *)
-let rec _is_sorted order all =
-  match all with
-  | [] | [_] -> true
-  | al1::((a2::_)::_ as all) ->
-     (match List.rev al1 with
-     | a1::_ ->
-        (*log_whnf "MERGE CMP: %a >? %a" term a1 term a2;*)
-        let (c,_,_) = order a1 a2 in
-        if c > 0 then false else _is_sorted order all
-     | [] -> assert false)
-  | _::[]::_ -> assert false
-
-let merge order al =
-  let all = List.map (fun (wh,f,a) -> if wh then get_ac f a else [a]) al in
-(*  if _is_sorted order all then
-    (log_whnf (Color.yel "MERGE: already sorted %a")
-       (D.list (D.list term)) all;
-     List.flatten all)
-  else*)
-    (log_whnf (Color.yel "MERGING: %a") (D.list (D.list term)) all;
-     incr_steps "AC"; (* FIX: *)
-     merge_ll order all)
-
-let sort_aliens norm al =
-  merge (norm_cmp norm) al
+(* Determines whether [t] reduces to [f t1 t2] and call [ac], otherwise
+   call [nonac] with the reduced form of [t]. *)
+let dest_ac f t ~ac ~nonac =
+  (match get_args t with
+   | Symb g, [t1;t2] when f==g -> ac t1 t2
+   | _ -> nonac t)
 
 
+(* /!\ right subterms [rts] (out spine) in regular order
+   [racc] aliens in rverse order *)
+let red_left_aliens norm f t =
+  let rec proc out_spine t1 rts racc =
+    dest_ac f (norm t1)
+      ~ac:(fun t11 t12 ->
+        if out_spine then incr_steps "assoc";
+        proc out_spine t11 (t12::rts) racc)
+      ~nonac:(fun t1' ->
+        let racc' = t1'::racc in
+        (match rts with
+          [] -> List.rev racc'
+        | t2::rts -> proc true t2 rts racc'))
+  in proc false t [] []
+
+(* /!\ left subterms [rlts] in reverse order
+   [acc] aliens in regular order *)
+let red_right_aliens norm f t =
+  let rec proc out_spine rlts t2 acc =
+    dest_ac f (norm t2)
+      ~ac:(fun t21 t22 ->
+        if out_spine then incr_steps "assoc";
+        proc out_spine (t21::rlts) t22 acc)
+    ~nonac:(fun t2' ->
+      let acc' = t2'::acc in
+      (match rlts with
+        [] -> acc'
+      | t1::rlts -> proc true rlts t1 acc'))
+  in proc false [] t []
+
+let get_sorted_aliens norm f t =
+  let al =
+    on_ac_side f ~left:red_left_aliens ~right:red_right_aliens
+      (norm(Some f)) f t in
+  iflog(lazy(log_ac
+    (Color.yel"AC unsorted aliens: %a = %a") term t (D.list term) al));
+  (*let operm = !perm in*)
+  let al' = merge_list (norm_cmp (norm None)) al in
+  (*log_ac
+    (Color.yel"AC sorting: perms %d -> %d\n  %a\n   ==> %a")
+    operm !perm (D.list term) al (D.list term) al';*)
+  al'
+
+
+type cfg = sym option
+let ac_dflt : cfg = None
+
+let cfg ppf c =
+  match c with
+  | None -> ()
+  | Some s -> out ppf "-{%a}" Raw.sym s
+
+
+let is_current_ac_sym aco f =
+  match aco with
+  | Some g when f==g -> true
+  | _ -> false
+
+
+let commu_stk norm stk =
+  match stk with
+    [t1;t2] ->
+     iflog(lazy(log_ac (Color.yel"C checking order: %a %a") term t1 term t2));
+     let (c,t1,t2) = norm_cmp norm (norm t1) (norm t2) in
+     if c>0 then begin (* t1>t2 => swap t1 and t2 *)
+         incr_steps "comm"; [t2;t1]
+       end
+     else ((*log_ac "C: no swap";*) stk)
+  | _ -> stk (* Only binary syms can be declared commutative *)
+
+let ac_match match_here norm s al =
+  let rec proc_bkwd rbef al =
+    match rbef,al with
+    | [],[] -> assert false
+    | [],_ -> al
+    | a::rbef, [] -> proc_bkwd rbef [a]
+    | a::rbef, _::_ -> (* [al] is not empty *)
+       iflog(lazy(log_ac (Color.yel"AC matching(pos:%d) on %a")
+         (List.length rbef) term (add_ac s (a::al))));
+       incr ac_match;
+       (match match_here s (a::al) with
+        | Some(rhs,al) ->
+           incr_steps "acrw";
+           iflog(lazy(log_ac (Color.yel"AC rewrite(pos:%d) -> %a @[%a]")
+             (List.length rbef) term rhs (D.list term) al));
+           (* reduce rhs to a sorted list of aliens... *)
+           let rhs = get_sorted_aliens norm s rhs in
+           let (rbef,al) = asymm_merge (norm_cmp (norm None)) rhs al rbef in
+           (* /!\ al may become empty here *)
+           proc_bkwd rbef al
+        | None ->
+           iflog(lazy(log_ac (Color.yel"AC no match(pos:%d): %a")
+             (List.length rbef) term (add_ac s (a::al))));
+           proc_bkwd rbef (a::al)) in
+  let al = proc_bkwd (List.rev al) [] in
+  iflog(lazy(log_ac (Color.yel"AC matching done: %a") term (add_ac s al)));
+  get_args (add_ac s al)
+
+
+let ac_whnf_stk match_here norm s stk =
+  match stk with
+  | [t1;t2] ->
+     incr ac;
+     (* Extracting aliens... *)
+     iflog(lazy(log_ac (Color.yel"AC<- %a") term (app2 s t1 t2)));
+     (* Sorting aliens... *)
+     let al = get_sorted_aliens norm s (app2 s t1 t2) in
+     iflog(lazy(log_ac (Color.yel"AC sorted -> %a => %a")
+         term (app2 s t1 t2) (D.list term) al));
+     (* Now try to apply rewrite rules... *)
+     ac_match match_here norm s al
+  | _ -> assert false
+
+
+(******************)
+
+let conv_logger = ref {Logger.pp = fun _ -> assert false}
+let log_conv fmt = !conv_logger.pp fmt
 
 (** [eq_modulo norm a b] tests the convertibility of [a] and [b] by comparing
     their [norm] forms. *)
@@ -422,9 +458,8 @@ let eq_modulo : bool -> (term -> term) -> term eq = fun eta_eq norm ->
     match l with
     | [] -> ()
     | (a,b)::l ->
-    if Logger.log_enabled () then
-      log_conv "eq_modulo %a ≡ %a %a"
-        term a term b (D.list (D.pair term term)) l;
+    iflog(lazy(log_conv "eq_modulo %a ≡ %a %a"
+        term a term b (D.list (D.pair term term)) l));
     (* We first check equality modulo alpha. *)
     if LibTerm.eq_alpha a b then eq l else
     (* FIXME? Instead of computing the norm of each side right away, we could
@@ -433,13 +468,13 @@ let eq_modulo : bool -> (term -> term) -> term eq = fun eta_eq norm ->
        when both heads are function symbols, use an heuristic like in Matita
        to decide which side to unfold first. *)
     let a = norm a and b = norm b in
-    if Logger.log_enabled () then
-      log_conv "eq_modulo after norm %a ≡ %a" term a term b;
+    iflog(lazy(
+      log_conv "eq_modulo after norm %a ≡ %a" term a term b));
     get2_args_or_ac a b
       (* AC case *)
       ~ac:(fun _f al bl ->
-        log_conv (Color.yel "AC eq lists?:\n  %a\n  %a")
-          (D.list term) al (D.list term) bl;
+        iflog(lazy(log_conv (Color.yel "AC eq lists?:\n  %a\n  %a")
+                     (D.list term) al (D.list term) bl));
         if List.length al <> List.length bl then raise Exit;
         (* Here, we could avoid re-reducing the terms of al and bl *)
         eq (List.rev_append2 al bl l))
@@ -468,175 +503,5 @@ let eq_modulo : bool -> (term -> term) -> term eq = fun eta_eq norm ->
   in
   fun a b ->
   try eq [(a,b)]; true
-  with Exit -> if Logger.log_enabled () then log_conv "failed"; false
-
-
-(* Determines whether [t] reduces to [f t1 t2] and call [ac], otherwise
-   call [nonac] with the reduced form of [t].
-   /!\ It is essential to match t before trying to reduce [t], otherwise
-   exponential behavior
-   The idea is that destructing an AC term in whnf should be linear.
-
-   Alternatively, we may require that [norm] performs no AC in head position.
-   This would be even better, e.g. for f(t1,a) when a reduces to f(t2,t3)
-   we could avoid sorting [t2;t3], then [t1;t2;t3] *)
-let dest_ac norm f t ~ac ~nonac =
-(*  match get_args t with
-  | Symb g, [t1;t2] when f==g -> ac t1 t2
-  | _ ->*)
-     let t = norm t in
-     (match get_args t with
-     | Symb g, [t1;t2] when f==g ->
-        if is_ac_whnf t then nonac true t
-        else ac t1 t2
-     | _ -> nonac false t)
-
-
-(* /!\ right subterms [rts] (out spine) in regular order
-   [racc] aliens in rverse order *)
-let red_left_aliens norm f t =
-  let rec proc out_spine t1 rts racc =
-    dest_ac norm f t1
-      ~ac:(fun t11 t12 ->
-        if out_spine then incr_steps "assoc";
-        proc out_spine t11 (t12::rts) racc)
-      ~nonac:(fun wh t1' ->
-        let racc' = (wh,f,t1')::racc in
-        (match rts with
-          [] -> List.rev racc'
-        | t2::rts -> proc true t2 rts racc'))
-  in proc false t [] []
-
-(* /!\ left subterms [rlts] in reverse order
-   [acc] aliens in regular order *)
-let red_right_aliens norm f t =
-  let rec proc out_spine rlts t2 acc =
-    dest_ac norm f t2
-      ~ac:(fun t21 t22 ->
-        if out_spine then incr_steps "assoc";
-        proc out_spine (t21::rlts) t22 acc)
-    ~nonac:(fun wh t2' ->
-      let acc' = (wh,f,t2')::acc in
-      (match rlts with
-        [] -> acc'
-      | t1::rlts -> proc true rlts t1 acc'))
-  in proc false [] t []
-
-let red_aliens norm f t =
-  on_ac_side f ~left:red_left_aliens ~right:red_right_aliens norm f t
-
-
-type cfg = sym option
-let ac_dflt : cfg = None
-
-let cfg ppf c =
-  match c with
-  | None -> ()
-  | Some s -> out ppf "-{%a}" Raw.sym s
-
-
-let is_current_ac_sym aco f =
-  match aco with
-  | Some g when f==g -> true
-  | _ -> false
-
-
-let commu_stk norm stk =
-  match stk with
-    [t1;t2] ->
-     log_ac (Color.yel"C checking order: %a %a") term t1 term t2;
-     let (c,t1,t2) = norm_cmp norm (norm t1) (norm t2) in
-     if c>0 then begin (* swap t1 and t2 *)
-         log_ac "C: swap";
-         incr_steps "comm"; [t2;t1]
-       end
-     else (log_ac "C: no swap"; stk)
-  | _ -> stk (* Only binary syms can be declared commutative *)
-
-
-
-
-let ac_match match_here norm s al =
-  let rec proc_bkwd rbef al =
-    match rbef with
-    | [] -> al
-    | a::rbef ->
-       log_ac (Color.yel"AC matching(pos:%d) -> %a")
-         (List.length rbef) term (comb s (a::al));
-       (match match_here s (a::al) with
-        | Some(rhs,al) ->
-           incr_steps "acrw";
-           log_ac (Color.yel"AC match(pos:%d) -> %a @[%a]")
-             (List.length rbef) term rhs (D.list term) al;
-           (* reduce rhs to a list of aliens... *)
-           let rhs = red_aliens (norm (Some s)) s rhs in
-           let rhs = sort_aliens (norm None) rhs in
-           (* insert: if rhs goes in al, then al is the list of aliens
-              just after insertion, then rhs is inserted in rbef *)
-           let (rbef,al) = asymm_merge (norm_cmp (norm None)) rhs al rbef in
-           proc_bkwd rbef al
-        | None ->
-           log_ac (Color.yel"AC no match(pos:%d): %a")
-             (List.length rbef) term (comb s (a::al));
-           proc_bkwd rbef (a::al)) in
-  match List.rev al with
-  | [] -> assert false
-  | a::ral ->
-     let al = proc_bkwd ral [a] in
-     log_ac (Color.yel"AC matching done: %a") term (comb s al);
-     get_args (comb s al)
-
-
-let ac_whnf_stk match_here norm s stk =
-  match stk with
-  | [t1;t2] ->
-     incr ac;
-     (* Extracting aliens... *)
-     if Logger.log_enabled () then
-       log_ac (Color.yel"AC<- %a") term (app2 s t1 t2);
-     let al = red_aliens (norm (Some s)) s (app2 s t1 t2) in
-     if Logger.log_enabled () then
-       log_ac (Color.yel"AC aliens: %a = %a") term (app2 s t1 t2)
-         (D.list (D.pair D.bool term)) (List.map (fun (wh,_,t)->wh,t) al);
-     (* Sorting aliens... *)
-     let al = sort_aliens (norm None) al in
-     if Logger.log_enabled () then
-       log_ac (Color.yel"AC sorted -> %a => %a")
-         term (app2 s t1 t2) (D.list term) al;
-     (* Now try to apply rewrite rules... *)
-     ac_match match_here norm s al
-  | _ -> assert false
-
-
-
-
-(** [whnf_ac aco norm t] computes a head-AC [norm] form.
-    If [aco] is Some s, then do not try to apply AC on symbol [s]. *)
-let whnf_ac aco norm t =
-  match get_args t, aco with
-  | (Symb f, [_;_]), Some g when f==g -> t
-  | (Symb f, [t1;t2]), _ ->
-     begin match f.sym_prop with
-     | AC _ ->
-        incr ac;
-        if Logger.log_enabled () then
-          log_whnf (Color.yel"AC<- %a") term (app2 f t1 t2);
-        let al = red_aliens (norm (Some f)) f (app2 f t1 t2) in
-        if Logger.log_enabled () then
-          log_whnf (Color.yel"AC aliens: %a = %a") term (app2 f t1 t2)
-            (D.list (D.pair D.bool term)) (List.map (fun (wh,_,t)->wh,t) al);
-        let al = sort_aliens (norm None) al in
-        if Logger.log_enabled () then
-          log_whnf (Color.yel"AC-> %a => %a")
-            term (app2 f t1 t2) (D.list term) al;
-        comb f al
-     | Commu ->
-        let (c,t1,t2) = norm_cmp (norm None) (norm None t1) (norm None t2) in
-        if c>0 then begin (* swap t1 and t2 *)
-            incr_steps "comm"; app2 f t2 t1
-          end
-        else t
-     | _ -> t
-     end
-  | _ -> t
+  with Exit -> iflog(lazy(log_conv "failed")); false
 

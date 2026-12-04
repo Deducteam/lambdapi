@@ -4,7 +4,6 @@ open Lplib
 open Common open Error open Debug
 open Term
 open Print
-let term = Ac.term
 
 (** The head-structure of a term t is:
 - λx:_,h if t=λx:a,u and h is the head-structure of u
@@ -22,10 +21,11 @@ form.
 
 A term t is in strong normal form (snf) if it cannot be reduced further.
 *)
+let iflog msg =
+  if Logger.log_enabled() then Lazy.force msg
 
 (** Logging function for whnf. *)
 let log_whnf = Logger.make 'w' "whnf" "whnf"
-let _ = Ac.logger := log_whnf (* AC reuses whnf logger *)
 let log_whnf = log_whnf.pp
 
 (** Logging function for snf. *)
@@ -34,6 +34,7 @@ let log_snf = log_snf.pp
 
 (** Logging function for conversion. *)
 let log_conv = Logger.make 'c' "conv" "conversion"
+let _ = Ac.conv_logger := log_conv (* AC reuses conv logger *)
 let log_conv = log_conv.pp
 
 (** Logging function for rewriting. *)
@@ -48,7 +49,7 @@ let steps : int Stdlib.ref = Stdlib.ref 0
 let _ = Ac.set_steps steps
 let incr_steps k =
   Stdlib.incr steps;
-  log_whnf "## %s step: %d" k Stdlib.(!steps)
+  iflog(lazy(log_whnf "## %s step: %d" k Stdlib.(!steps)))
 
 (** {1 Define reduction functions parametrized by {!whnf}} *)
 
@@ -63,22 +64,23 @@ let hnf : (term -> term) -> (term -> term) = fun whnf ->
 (** [snf whnf t] computes a snf of [t] using [whnf]. *)
 let snf : (term -> term) -> (term -> term) = fun whnf ->
   let rec snf t =
-    if Logger.log_enabled() then log_snf "snf %a" term t;
+    iflog(lazy(log_snf "snf %a" term t));
     let t = whnf t in
-    if Logger.log_enabled() then log_snf "whnf = %a" term t;
+    iflog(lazy(log_snf "whnf = %a" term t));
     match get_args t with
-    | Symb s,[_;_] when Ac.is_ac s ->
+    | Symb s,[_;_] when is_ac s ->
         let al = Ac.get_ac s t in
-        Ac.comb s (List.map snf al)
-    | _ ->
-    (match t with
+        Ac.add_ac s (List.map snf al)
+    | h,args ->
+        add_args_map (snf_head h) snf args
+  and snf_head t =
+    match t with
     | Vari _
     | Type
     | Kind
     | Symb _
     | Plac _ (* may happen when reducing coercions *)
       -> t
-    | Appl(a,b) -> mk_Appl(snf a, snf b)
     | Prod(a,b) ->
       mk_Prod(snf a, let x,b = unbind b in bind_var x (snf b))
     | Abst(a,b) ->
@@ -87,10 +89,11 @@ let snf : (term -> term) -> (term -> term) = fun whnf ->
         mk_Meta(m, Array.map snf ts)
     | Patt(i,n,ts) ->
         mk_Patt(i,n,Array.map snf ts)
+    | Appl _ -> assert false (* not the head! *)
     | LLet _ -> assert false (* Not in whnf! *)
     | Bvar _ -> assert false
     | Wild -> assert false
-    | TRef _ -> assert false)
+    | TRef _ -> assert false
   in snf
 
 type rw_tag = NoBeta | NoRw | NoExpand
@@ -139,7 +142,7 @@ let _eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
     match l with
     | [] -> ()
     | (a,b)::l ->
-    if Logger.log_enabled () then log_conv "eq: %a ≡ %a" term a term b;
+    iflog(lazy(log_conv "eq: %a ≡ %a" term a term b));
     if LibTerm.eq_alpha a b then eq cfg l else
     let a = Config.unfold cfg a and b = Config.unfold cfg b in
     match a, b with
@@ -173,7 +176,7 @@ let _eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
       raise Exit
     | _ ->
     let a = whnf cfg a and b = whnf cfg b in
-    if Logger.log_enabled () then log_conv "whnf: %a ≡ %a" term a term b;
+    iflog(lazy(log_conv "whnf: %a ≡ %a" term a term b));
     match a, b with
     | Patt(None,_,_), _ | _, Patt(None,_,_) -> assert false
     | Patt(Some i,_,ts), Patt(Some j,_,us) ->
@@ -194,9 +197,9 @@ let _eq_modulo : (config -> term -> term) -> config -> term -> term -> bool =
     | _ -> raise Exit
   in
   fun cfg a b ->
-  if Logger.log_enabled () then log_conv "eq_modulo: %a ≡ %a" term a term b;
+  iflog(lazy(log_conv "eq_modulo: %a ≡ %a" term a term b));
   try eq cfg [(a,b)]; true
-  with Exit -> if Logger.log_enabled () then log_conv "failed"; false
+  with Exit -> iflog(lazy(log_conv "failed")); false
 
 let eq_modulo norm cfg t = Ac.eq_modulo Timed.(!eta_equality) (norm cfg) t
 
@@ -211,21 +214,21 @@ let deep f x =
 
 let deep_log info f x =
   incr depth;
-  log_whnf"%aentering %s" D.depth !depth info;
+  iflog(lazy(log_whnf"%aentering %s" D.depth !depth info));
   match f x with
   | v ->
-      log_whnf"%aexiting %s" D.depth !depth info;
+      iflog(lazy(log_whnf"%aexiting %s" D.depth !depth info));
       decr depth;
       v
   | exception e ->
-      log_whnf"%aaborting %s" D.depth !depth info;
+      iflog(lazy(log_whnf"%aaborting %s" D.depth !depth info));
       decr depth;
       raise e
 
 (** Reduction procedure for pattern-matching against
     a symbol pattern. If the term is "stored" (hence this means
     there are multiple rules applicable: some with a variable pattern
-    and some with a specialized pattern. The [to_tref] function is used
+    and some with a specialized pattern). The [to_tref] function is used
     to share reductions.
     E.g: if [t] is matched against patterns [x | (c (c y))] it has to be
     reduced. Assume it is of the form [c u] and that the first rule
@@ -239,7 +242,6 @@ let to_tref : term -> term = fun t ->
   | TRef _ -> t
   | (Appl _|LLet _) -> mk_TRef(Timed.ref(Some t))
   | Symb s when s.sym_prop <> Const -> mk_TRef(Timed.ref(Some t))
-  | t when Ac.is_ac_whnf t -> mk_TRef(Timed.ref(Some t))
   | t -> t
 
 let whnf_matched whnf_stk store examined =
@@ -253,9 +255,8 @@ let whnf_matched whnf_stk store examined =
     begin
       match examined with
       | TRef(v) ->
-          incr Ac.shr;
-          log_whnf (Color.yel"update: %a ==> %a")
-            (D.option term) Timed.(!v) term (add_args t args);
+          iflog(lazy(log_whnf (Color.yel"update: %a ==> %a")
+                       (D.option term) Timed.(!v) term (add_args t args)));
           Timed.(v := Some(add_args t args))
       | _       -> ()
     end;
@@ -265,26 +266,22 @@ let whnf_matched whnf_stk store examined =
 (** Abstract machine stack. *)
 type stack = term list
 
-
 (** [whnf cfg t] computes a whnf of the term [t] wrt configuration [c]. *)
 let rec whnf : Ac.cfg -> config -> term -> term = fun ac cfg t ->
   let n = Stdlib.(!steps) in
   let u, stk = whnf_stk ac cfg t [] in
   if Stdlib.(!steps) <> n then add_args u stk
-  else (log_whnf "whnf: no progress(%d): %a %a" n term t term (add_args u stk); unfold t)
+  else (iflog(lazy(log_whnf"whnf backtrack: %a <- %a"
+                     term (add_args u stk) term t));
+        unfold t)
 
 (** [whnf_stk cfg t stk] computes a whnf of [add_args t stk] wrt
     configuration [c]. *)
 and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
  fun ac cfg t stk ->
-  if Logger.log_enabled () then
+(*  if Logger.log_enabled () then
     log_whnf "%awhnf_stk%a %a %a"
-      D.depth !depth Ac.cfg ac term t (D.list term) stk;
-(*  let t =
-    if Ac.is_ac_whnf t then
-      (Ac.log_ac "%aAC already in whnf: %a"
-         D.depth !depth term t;incr Ac.ac_cut; t)
-    else Ac.whnf_ac ac (deep (fun ac t -> whnf ac cfg t)) t in*)
+      D.depth !depth Ac.cfg ac term t (D.list term) stk;*)
   let t = unfold t in
   match t, stk with
   | Appl(f,u), stk -> whnf_stk ac cfg f (to_tref u::stk)
@@ -307,23 +304,22 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
       else (incr_steps "delta"; whnf_stk ac cfg t stk)
     | None when not cfg.Config.rewrite -> r
     | None when Ac.is_current_ac_sym ac s -> r
-    | None when Ac.is_ac s && List.length stk=2 ->
+    | None when is_ac s && List.length stk=2 ->
         Ac.ac_whnf_stk (tree_walk cfg) (fun ac -> whnf ac cfg) s stk
     | _ ->
         let stk =
-          if Ac.is_c s then
+          if is_c s then
             Ac.commu_stk (deep (whnf Ac.ac_dflt cfg)) stk
           else stk in
         let n = Stdlib.(!steps) in
-        (* FIXME: steps may go back if tree_walk performed steps *)
-        (match (*Ac.ac_walk*) (tree_walk cfg) s stk with
-         | None -> Ac.log_ac "%ano rule applies; steps(%d) now: %d"
-                     D.depth !depth n Stdlib.(!steps);
-                   Stdlib.(steps := n); h, stk
+        (match tree_walk cfg s stk with
+         | None ->
+             iflog(lazy(log_whnf "%ano rule applies" D.depth !depth));
+             Stdlib.(steps := n); h, stk
          | Some (t', stk') ->
-           if Logger.log_enabled () then
-             log_whnf "%aapply rewrite rule for %a -> %a"
-               D.depth !depth Raw.sym s term (add_args t' stk');
+           iflog(lazy
+             (log_whnf "%aapply rewrite rule for %a -> %a"
+               D.depth !depth Raw.sym s term (add_args t' stk')));
            incr_steps "rw"; whnf_stk ac cfg t' stk')
     end
   | (Vari x, stk) as r ->
@@ -367,22 +363,21 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
   let ws = init_walk capacity stk in
   let rec walk tree ws =
     let {vars;cursor;vars_id;stk;_} = ws in
-    if false&&Logger.log_enabled() then
-      log_rew "%awalk %a %a %d %a" D.depth !depth
+    iflog(lazy(log_rew "%awalk %a %a %d %a" D.depth !depth
         sym s (D.list term) stk cursor
-        (D.map VarMap.iter Raw.var "," D.int ";") vars_id;
+        (D.map VarMap.iter Raw.var "," D.int ";") vars_id));
     let open Tree_type in
     match tree with
     | Fail -> None
     | Leaf(rhs_subst, r) -> (* Apply the RHS substitution *)
         Some(walk_leaf ws rhs_subst r)
     | Cond{ok; cond=CondNL((i,vi as pi),(j,vj as pj)); fail} ->
-        if Logger.log_enabled() then
-          log_rew "%aCondNL(%d[%a],%d[%a]) %a ≟ %a" D.depth !depth
+        iflog(lazy(log_rew "%aCondNL(%d[%a],%d[%a]) %a ≟ %a" D.depth !depth
             i (Array.pp D.int ",") vi j (Array.pp D.int ",") vj
-            Raw.term vars.(i) Raw.term vars.(j);
+            Raw.term vars.(i) Raw.term vars.(j)));
         let test =
-          deep_log "NL" (walk_cond_nl (eq_modulo (whnf Ac.ac_dflt) cfg) ws) (pi,pj) in
+          deep_log "NL"
+            (walk_cond_nl (eq_modulo (whnf Ac.ac_dflt) cfg) ws) (pi,pj) in
         if test then walk ok ws else walk fail ws
     | Cond({ok; cond=CondFV(i,xs); fail}) ->
         let test =
@@ -399,10 +394,8 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
   in
   walk tree ws
 
-let whnf cfg t =
-  let r = whnf Ac.ac_dflt cfg t in
-  log_whnf "whnf: %a -> %a" term t term r;
-  r 
+let whnf = whnf Ac.ac_dflt
+
 
 (** {1 Define exposed functions}
     that take optional arguments rather than a config. *)

@@ -312,6 +312,14 @@ let is_private : sym -> bool = fun s -> s.sym_expo = Privat
 let is_modulo : sym -> bool = fun s ->
   match s.sym_prop with Assoc _ | Commu | AC _ -> true | _ -> false
 
+(** [is_c s] tells whether the symbol [s] is commutative. *)
+let is_c : sym -> bool = fun s ->
+  match s.sym_prop with Commu -> true | _ -> false
+
+(** [is_ac s] tells whether the symbol [s] is associative commutative. *)
+let is_ac : sym -> bool = fun s ->
+  match s.sym_prop with AC _ -> true | _ -> false
+
 (** Sets and maps of symbols. *)
 module Sym = struct
   type t = sym
@@ -863,10 +871,6 @@ let mk_Wild = Wild
 let mk_Plac b = Plac b
 let mk_TRef x = TRef x
 let mk_LLet (a,t,b) = LLet (a,t,b)
-
-(** [mk_Appl_not_canonical t u] builds the non-canonical (wrt. C and AC
-   symbols) application of [t] to [u]. WARNING: to use only in Sign.link. *)
-let mk_Appl_not_canonical : term * term -> term = fun (t, u) -> Appl(t, u)
 
 (** [add_args t args] builds the application of the {!type:term} [t] to a list
     arguments [args]. When [args] is empty, the returned value is (physically)

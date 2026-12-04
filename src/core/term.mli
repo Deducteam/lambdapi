@@ -257,6 +257,12 @@ val is_private : sym -> bool
 (** [is_modulo s] tells whether the symbol [s] is modulo some equations. *)
 val is_modulo : sym -> bool
 
+(** [is_c s] tells whether the symbol [s] is commutative. *)
+val is_c : sym -> bool
+
+(** [is_ac s] tells whether the symbol [s] is associative commutative. *)
+val is_ac : sym -> bool
+
 (** Sets and maps of symbols. *)
 module Sym : Map.OrderedType with type t = sym
 module SymSet : Set.S with type elt = sym
@@ -357,10 +363,6 @@ val mk_Wild : term
 val mk_Plac : bool -> term
 val mk_TRef : term option ref -> term
 val mk_LLet : term * term * binder -> term
-
-(** [mk_Appl_not_canonical t u] builds the non-canonical (wrt. C and AC
-   symbols) application of [t] to [u]. WARNING: to use only in Sign.link. *)
-val mk_Appl_not_canonical : term * term -> term
 
 (** [add_args t args] builds the application of the term [t] to a list
     arguments [args]. When [args] is empty, the returned value is (physically)
