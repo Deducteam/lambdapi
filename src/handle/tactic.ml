@@ -372,13 +372,12 @@ let new_name (prefix:string) (env:Env.t): string =
   else prefix
 
 (* [poly_tac_ty level univ typ tac] builds the term
-   PI (l:level), PI (p: univ l), typ l p -> tac *)
+   Π l:level, Π p: univ l, typ l p -> tac *)
 let poly_tac_ty level univ typ tac =
   let l = new_var "l" in
   let p = new_var "p" in
   let u l = mk_Appl (univ, l) in
-  let eps l u = add_args typ [l;u] in
-
+  let eps l u = mk_Appl(mk_Appl(typ,l),u) in
   mk_Prod (
       level,
       bind_var l
@@ -570,7 +569,8 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
         if Unif.solve_noexn p && !p.unsolved = [] then
           let ps, t = p_tactic ps g env pos t in handle ps t
         else fatal pos "Typing error in tactic application on hyp"
-    | _ -> fatal pos "Typing error in tactic application on hyp" in
+    | _ -> fatal pos "Typing error in tactic application on hyp"
+  in
   match elt with
   | P_tac_fail
   | P_tac_query _
@@ -588,10 +588,12 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
     let ty = poly_tac_ty level univ typ tac in
     let p = new_problem () in
     let t = match Infer.check_noexn p c t ty with
-      | None -> fatal pos "Type error in all_hyps (%a)." term t
+      | None -> fatal pos "Type error in all_hyps: %a should have type %a."
+                  term t term ty
       | Some u when Unif.solve_noexn p && !p.unsolved=[] -> u
       | Some u ->
-          fatal pos "Type error in all_hyps: %a\n%a." term u problem p
+          fatal pos "Unsolved type constraint in all_hyps: %a\n%a."
+            term u problem p
     in
     let n = List.length env in
     let args = Env.to_terms env in
@@ -666,10 +668,12 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
     let args = Env.to_terms env in
     let p = new_problem () in
     let t = match Infer.check_noexn p c t ty with
-      | None -> fatal pos "Type error in first_hyp (%a)." term t
+      | None -> fatal pos "Type error in first_hyp: %a shold have type %a.."
+                  term t term ty
       | Some u when Unif.solve_noexn p -> u
       | Some u ->
-          fatal pos "Type error in first_hyp: %a\n%a." term u problem p
+          fatal pos "Unsolved type constraint in first_hyp: %a\n%a."
+            term u problem p
     in
     let f (_,(v,_,_)) =
       try Some (apply_hyp ps c g v t level univ n args) with _ -> None in
