@@ -345,7 +345,24 @@ rule add (var $x) (var $x) ↪ var $x;
 //ac: 1	ac_match: 89	cmp: 338	perm: 163
 //compute ⇧ (rev100 + rev100);
 //ac: 1	ac_match: 299	cmp: 1278	perm: 699
-compute ⇧ (rev500 + rev500); // takes less than 0.1s
+//compute ⇧ (rev500 + rev500); // takes less than 0.1s
 //ac: 1	ac_match: 1499	cmp: 7867	perm: 4876
 // 1 ac call
 // ac_match: matching on each position + 1 after each of (n/2) rw step
+
+
+// We duplicate symbols to try different rules
+sequential symbol ↑ : ℤ → R;
+symbol var2 : ℤ → R;
+
+rule ↑ ($x + $y) ↪ add (↑ $x) (↑ $y)
+with ↑ $x ↪ var2 $x; // must be the last rule for ↑
+
+symbol zero : R;
+
+// non-local rule: the rhs will be inserted at the head of the list
+rule add (var2 $x) (var2 $x) ↪ zero;
+
+//compute ↑ (rev10 + rev5);
+compute ↑ (rev500 + rev400);
+//ac: 1	ac_match: 1299	cmp: 166344	perm: 163852
