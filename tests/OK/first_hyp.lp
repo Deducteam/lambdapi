@@ -1,7 +1,5 @@
 require open tests.OK.Tactic;
 
-symbol Set: TYPE;
-injective symbol τ: Set → TYPE;
 injective symbol P [T]: τ T → Prop;
 
 symbol test1 T (a b: τ T): π (P a) → π (P b) → π (P a) ≔
