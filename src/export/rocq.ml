@@ -33,7 +33,7 @@ let keywords =
     ; "as"; "at"; "cofix"; "else"; "end"; "fix"; "for"; "forall"; "fun"
     ; "if"; "in"; "is"; "let"; "match"; "of"; "return"; "then"; "where"
     ; "with"; "by"; "exists"; "exists2"; "using"]
-let is_valid_rocq_id s =
+let is_valid s =
   s <> "" && is_valid_first_letter s.[0] && String.for_all is_valid_letter s
   && not (StrSet.mem s keywords)
 
@@ -152,7 +152,7 @@ and typopt ctx oc t = Option.iter (prefix " : " (term ctx) oc) t
 (** Translation of commands. *)
 
 let check_name pos s =
-  if not (StrMap.mem s !rmap) && not (is_valid_rocq_id s) then
+  if not (StrMap.mem s !rmap) && not (is_valid s) then
     fatal pos "invalid Rocq identifier: %s" s
 
 let check_ident id = check_name id.pos id.elt
@@ -253,7 +253,7 @@ let invalid_names = ref StrSet.empty
 
 let add_invalid_name n = invalid_names := StrSet.add n !invalid_names
 
-let check_name s = if not (is_valid_rocq_id s) then add_invalid_name s
+let check_name s = if not (is_valid s) then add_invalid_name s
 
 let check_path p = List.iter check_name p.elt
 
@@ -264,7 +264,7 @@ let check_names {elt;_} =
   | P_symbol{p_sym_nam={elt=n;_};_}
     when not (is_mapped n)
       && not (StrMap.mem n !rmap)
-      && not (is_valid_rocq_id n) -> add_invalid_name n
+      && not (is_valid n) -> add_invalid_name n
   | _ -> ()
 
 (** Main function. *)

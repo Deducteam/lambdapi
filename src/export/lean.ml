@@ -17,6 +17,16 @@ open Common open Pos open Error
 open Parsing open Syntax
 open Stt
 
+(** Valid Lean identifiers. *)
+
+let keywords =
+  List.fold_left (fun acc s -> StrSet.add s acc) StrSet.empty
+    []
+
+let is_valid s = s <> "" && s.[0] <> '{' && not (StrSet.mem s keywords)
+
+(** Translation of terms. *)
+
 let typ_arity h =
   match h.elt with
   | P_Iden({elt=(_,sym_name);_},true) when !stt ->
@@ -38,8 +48,6 @@ let is_typ_Set = function
 
 let nonempty oc =
   List.iter (fun id -> string oc " [Nonempty "; param_id oc id; char oc ']')
-
-(** Translation of terms. *)
 
 let rec term oc t =
   (*if Logger.log_enabled() then
@@ -252,7 +260,21 @@ let invalid_names = ref StrSet.empty
 
 let add_invalid_name n = invalid_names := StrSet.add n !invalid_names
 
-let check_names _ = ()
+let check_name s = if not (is_valid s) then add_invalid_name s
+
+let check_path p = List.iter check_name p.elt
+
+let check_names {elt;_} =
+  match elt with
+  | P_require(_,ps) -> List.iter check_path ps
+  | P_require_as(p,i) -> check_path p; check_name i.elt
+  | P_symbol{p_sym_nam={elt=n;_};_}
+    when not (is_mapped n)
+      && not (StrMap.mem n !rmap)
+      && not (is_valid n) -> add_invalid_name n
+  | _ -> ()
+
+(** Main function. *)
 
 let print : string -> p_commands -> unit =
   let space = Str.regexp "[ \t\n]+" in
