@@ -239,11 +239,11 @@ let _ =
     (prod lvl (fun l ->
       prod lvl (fun l' ->
          prod (univ (var l)) (fun a ->
-             prod (eps (var l) (var a)) (fun e ->
+             prod (eta (var l) (var a)) (fun e ->
                  prod (univ (var l')) (fun p ->
-                     arr (prod (arr (eps (var l) (var a)) (univ (var l')))
-                           (fun q -> arr (arr (eps (var l') (var p))
-                                              (eps (var l')
+                     arr (prod (arr (eta (var l) (var a)) (univ (var l')))
+                           (fun q -> arr (arr (eta (var l') (var p))
+                                              (eta (var l')
                                                    (app (var q) (var e))))
                                          tac))
                        tac))))));
