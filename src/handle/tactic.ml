@@ -544,20 +544,23 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
   (* Function for checking that an identifier is not already in use. *)
   let check id =
     if Env.mem id.elt env then fatal id.pos "Identifier already in use." in
-  (* Tries to apply tactic term [t] to context variable [v]. *)
-  let apply_hyp ps c g v t level univ n args =
+  (* Tries to apply tactic term [t] to context variable [v], assuming that [t]
+     is of type [Builtin.typ_tac_hyp]. *)
+  let apply_hyp ps g v t level univ n args =
     let p = new_problem() in
     let l = mk_Meta(LibMeta.fresh p level 0,[||]) in
     let a =
       mk_Meta(LibMeta.fresh p (Env.to_prod env (mk_Appl(univ,l))) n,args) in
     let t = add_args t [l; a; mk_Vari v] in
-    match Infer.infer_noexn p c t with
+    (* We do not need to check that [t l a v] is typable and to instantiate
+       [l] and [a] since they are going to be discarded by beta-reduction. *)
+    (*match Infer.infer_noexn p c t with
     | Some(t,_) ->
-      if Unif.solve_noexn p && !p.unsolved = [] then
-        let ps, tac = p_tactic ps g env pos t in handle ps tac
+      if Unif.solve_noexn p && !p.unsolved = [] then*)
+        let ps, tac = p_tactic ps g env pos t in handle ps tac(*
       else fatal pos "Did not succeed to solve all typing contraints of (%a)."
           term t
-    | _ -> fatal pos "(%a) is not typable." term t
+    | _ -> fatal pos "(%a) is not typable." term t*)
   in
   match elt with
   | P_tac_fail
@@ -588,7 +591,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
       match ps.proof_goals with
       | [] -> fatal pos "all_hyps called on empty goal list."
       | g :: _ ->
-        try apply_hyp ps c g v t level univ n args with Fatal _ -> ps
+        try apply_hyp ps g v t level univ n args with Fatal _ -> ps
     in
     let ps' = List.fold_left f ps gt.goal_hyps in
     if ps' == ps then
@@ -663,7 +666,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
     let n = List.length env in
     let args = Env.to_terms env in
     let f (_,(v,_,_)) =
-      try Some (apply_hyp ps c g v t level univ n args) with _ -> None in
+      try Some (apply_hyp ps g v t level univ n args) with _ -> None in
     begin match List.find_map f gt.goal_hyps with
     | None -> fatal pos "(first_hyp %a) failed on all assumptions." term t
     | Some new_ps -> new_ps
