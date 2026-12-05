@@ -371,19 +371,6 @@ let new_name (prefix:string) (env:Env.t): string =
     !s
   else prefix
 
-(* [poly_tac_ty level univ typ tac] builds the term
-   Π l:level, Π p: univ l, typ l p -> tac *)
-let poly_tac_ty level univ typ tac =
-  let l = new_var "l" in
-  let p = new_var "p" in
-  let u l = mk_Appl (univ, l) in
-  let eps l u = mk_Appl(mk_Appl(typ,l),u) in
-  mk_Prod (
-      level,
-      bind_var l
-        (mk_Prod (u (mk_Vari l),
-                  bind_var p (mk_Arro (eps (mk_Vari l) (mk_Vari p), tac)))))
-
 (** [handle ss sym_pos priv ps tac] applies tactic [tac] in the proof state
    [ps] and returns the new proof state. *)
 let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
@@ -557,19 +544,20 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
   (* Function for checking that an identifier is not already in use. *)
   let check id =
     if Env.mem id.elt env then fatal id.pos "Identifier already in use." in
-  (* tries to apply tactic t on context variable v *)
+  (* Tries to apply tactic term [t] on context variable [v]. *)
   let apply_hyp ps c g v t level univ n args =
-    let u l = mk_Appl (univ, l) in
     let p = new_problem() in
-    let ml = mk_Meta(LibMeta.fresh p level 0,[||]) in
-    let mt = mk_Meta(LibMeta.fresh p (Env.to_prod env (u ml)) n, args) in
-    let t = add_args t [ml; mt; mk_Vari v] in
+    let l = mk_Meta(LibMeta.fresh p level 0,[||]) in
+    let a =
+      mk_Meta(LibMeta.fresh p (Env.to_prod env (mk_Appl(univ,l))) n,args) in
+    let t = add_args t [l; a; mk_Vari v] in
     match Infer.infer_noexn p c t with
     | Some _ ->
-        if Unif.solve_noexn p && !p.unsolved = [] then
-          let ps, t = p_tactic ps g env pos t in handle ps t
-        else fatal pos "Typing error in tactic application on hyp"
-    | _ -> fatal pos "Typing error in tactic application on hyp"
+      if Unif.solve_noexn p && !p.unsolved = [] then
+        let ps, t = p_tactic ps g env pos t in handle ps t
+      else fatal pos "Did not succeed to solve all typing contraints of (%a)."
+          term t
+    | _ -> fatal pos "(%a) is not typable." term t
   in
   match elt with
   | P_tac_fail
@@ -585,26 +573,26 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
     let univ = mk_Symb (Builtin.get ss pos [] "Univ") in
     let typ = mk_Symb (Builtin.get ss pos [] "Type") in
     let tac = mk_Symb (Builtin.get ss pos [] "Tactic") in
-    let ty = poly_tac_ty level univ typ tac in
+    let ty = Builtin.typ_tac_hyp level univ typ tac in
     let p = new_problem () in
     let t = match Infer.check_noexn p c t ty with
-      | None -> fatal pos "Type error in all_hyps: %a should have type %a."
-                  term t term ty
-      | Some u when Unif.solve_noexn p && !p.unsolved=[] -> u
-      | Some u ->
-          fatal pos "Unsolved type constraint in all_hyps: %a\n%a."
-            term u problem p
+      | None -> fatal pos "(%a) does not have type (%a)." term t term ty
+      | Some t ->
+        if Unif.solve_noexn p && !p.unsolved=[] then t
+        else fatal pos
+            "Did not succeed to solve all typing contraints of (%a)." term t
     in
     let n = List.length env in
     let args = Env.to_terms env in
-    let try_assumption (ps: proof_state) (_,(v,_,_)): proof_state =
+    let f ps (_,(v,_,_)) =
       match ps.proof_goals with
       | [] -> fatal pos "all_hyps called on empty goal list."
       | g :: _ ->
-          try apply_hyp ps c g v t level univ n args with Fatal _ -> ps in
-    let ps' = List.fold_left try_assumption ps gt.goal_hyps in
+        try apply_hyp ps c g v t level univ n args with Fatal _ -> ps
+    in
+    let ps' = List.fold_left f ps gt.goal_hyps in
     if ps' == ps then
-      fatal pos "(all_hyps %a) fails on all assumptions." term t
+      fatal pos "(all_hyps %a) failed on all assumptions." term t
     else ps'
   | P_tac_apply pt ->
       let t = scope pt in
@@ -661,24 +649,23 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
     let c = Env.to_ctxt env in
     let level = mk_Symb (Builtin.get ss pos [] "Level") in
     let univ = mk_Symb (Builtin.get ss pos [] "Univ") in
-    let typ = mk_Symb (Builtin.get ss pos [] "Type") in
+    let eta = mk_Symb (Builtin.get ss pos [] "Type") in
     let tac = mk_Symb (Builtin.get ss pos [] "Tactic") in
-    let ty = poly_tac_ty level univ typ tac in
-    let n = List.length env in
-    let args = Env.to_terms env in
+    let ty = Builtin.typ_tac_hyp level univ eta tac in
     let p = new_problem () in
     let t = match Infer.check_noexn p c t ty with
-      | None -> fatal pos "Type error in first_hyp: %a shold have type %a.."
-                  term t term ty
-      | Some u when Unif.solve_noexn p -> u
-      | Some u ->
-          fatal pos "Unsolved type constraint in first_hyp: %a\n%a."
-            term u problem p
+      | None -> fatal pos "(%a) does not have type (%a)." term t term ty
+      | Some t ->
+        if Unif.solve_noexn p && !p.unsolved=[] then t
+        else fatal pos
+            "Did not succeed to solve all typing contraints of (%a)." term t
     in
+    let n = List.length env in
+    let args = Env.to_terms env in
     let f (_,(v,_,_)) =
       try Some (apply_hyp ps c g v t level univ n args) with _ -> None in
     begin match List.find_map f gt.goal_hyps with
-    | None -> fatal pos "(first_hyp %a) fails on all assumptions." term t
+    | None -> fatal pos "(first_hyp %a) failed on all assumptions." term t
     | Some new_ps -> new_ps
     end
   | P_tac_have(id, pt) ->

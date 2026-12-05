@@ -133,7 +133,7 @@ let register_typ s f =
   register_expected_type (Eval.eq_modulo []) Print.term
     s (fun ss pos -> f (mk_config ss pos))
 
-(* Prop and P builtins. *)
+(* Prop and Prf builtins. *)
 let prop = builtin "Prop"
 let prf = builtin "Prf"
 
@@ -211,22 +211,24 @@ let _ =
 let tac = builtin "Tactic"
 let lvl = builtin "Level"
 let univ = app (builtin "Univ")
-let eps l u = app (app (builtin "Type") l) u
+let eta l u = app (app (builtin "Type") l) u
 
 let _ =
   register_typ "Level" typ;
   register_typ "Univ" (arr lvl typ);
   register_typ "Type" (prod lvl (fun l -> arr (univ (var l)) typ));
   register_typ "Tactic" typ;
+  (* Π l:L, Π a:U l, η l a → T *)
   let t1 =
     prod lvl (fun l ->
         prod (univ (var l)) (fun a ->
-            arr (eps (var l) (var a)) tac))
+            arr (eta (var l) (var a)) tac))
   in
+  (* Π l:L, Π a:U l, (η l a → T) → T *)
   let t2 =
     prod lvl (fun l ->
         prod (univ (var l)) (fun a ->
-            arr (arr (eps (var l) (var a)) tac) tac))
+            arr (arr (eta (var l) (var a)) tac) tac))
   in
   register_typ "admit" tac;
   register_typ "all_hyps" (arr t1 tac);
@@ -258,3 +260,16 @@ let _ =
   register_typ "with_goal"
     (prod lvl (fun l -> arr (arr (univ (var l)) tac) tac))
 end
+
+(* Builds the term [t1 = Π l:L, Π a:U l, eta l a → T]. *)
+let typ_tac_hyp level univ eta tac =
+  let l = new_var "l" in
+  let a = new_var "a" in
+  let u l = mk_Appl (univ, l) in
+  let eta l u = mk_Appl(mk_Appl(eta,l),u) in
+  mk_Prod
+    (level,
+     bind_var l
+       (mk_Prod
+          (u (mk_Vari l),
+           bind_var a (mk_Arro (eta (mk_Vari l) (mk_Vari a), tac)))))
