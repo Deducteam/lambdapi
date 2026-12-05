@@ -17,13 +17,69 @@ open Common open Pos open Error
 open Parsing open Syntax
 open Stt
 
-(** Valid Lean identifiers. *)
+(** Valid Lean identifiers (not escaped with « »), following the functions
+    isLetterLike, isSubScriptAlnum, isIdFirst and isIdRest of
+    https://github.com/leanprover/lean4/blob/master/src/Init/Meta.lean. The
+    functions below take as argument a Unicode code point. *)
+
+let is_letter_like c =
+  (0x3b1 <= c && c <= 0x3c9 && c <> 0x3bb) (* lower Greek but λ *)
+  || (0x391 <= c && c <= 0x3a9 && c <> 0x3a0 && c <> 0x3a3)
+     (* upper Greek but Π and Σ *)
+  || (0x3ca <= c && c <= 0x3fb) (* Coptic letters *)
+  || (0x1f00 <= c && c <= 0x1ffe) (* polytonic Greek extended *)
+  || (0x2100 <= c && c <= 0x214f) (* letter-like block *)
+  || (0x1d49c <= c && c <= 0x1d59f)
+     (* Latin letters: script, double-struck, Fraktur *)
+
+let is_sub_script_alnum c =
+  (0x2080 <= c && c <= 0x2089) (* numeric subscripts *)
+  || (0x2090 <= c && c <= 0x209c)
+  || (0x1d62 <= c && c <= 0x1d6a)
+
+let is_ascii_alpha c =
+  (0x61 <= c && c <= 0x7a) || (0x41 <= c && c <= 0x5a)
+
+let is_ascii_digit c = 0x30 <= c && c <= 0x39
+
+let is_id_first c = is_ascii_alpha c || c = 0x5f (*_*) || is_letter_like c
+
+let is_id_rest c =
+  is_id_first c || is_ascii_digit c
+  || c = 0x27 (*'*) || c = 0x21 (*!*) || c = 0x3f (*?*)
+  || is_sub_script_alnum c
 
 let keywords =
   List.fold_left (fun acc s -> StrSet.add s acc) StrSet.empty
-    []
+    (* Identifier-like tokens of Lean 4 core. *)
+    ["_"; "Prop"; "Sort"; "Type"; "abbrev"; "at"; "attribute"; "axiom"
+    ; "break"; "by"; "calc"; "catch"; "class"; "continue"; "decreasing_by"
+    ; "def"; "deriving"; "do"; "else"; "end"; "example"; "export"
+    ; "extends"; "finally"; "for"; "forall"; "from"; "fun"; "have"
+    ; "hiding"; "if"; "import"; "in"; "include"; "inductive"; "infix"
+    ; "infixl"; "infixr"; "instance"; "let"; "local"; "macro"
+    ; "macro_rules"; "match"; "mut"; "mutual"; "namespace"; "nofun"
+    ; "nomatch"; "noncomputable"; "nonrec"; "notation"; "omit"; "opaque"
+    ; "open"; "partial"; "postfix"; "prefix"; "private"; "protected"
+    ; "renaming"; "return"; "scoped"; "section"; "set_option"; "show"
+    ; "structure"; "suffices"; "syntax"; "termination_by"; "then"
+    ; "theorem"; "this"; "try"; "universe"; "unless"; "unsafe"; "using"
+    ; "variable"; "where"; "with"]
 
-let is_valid s = s <> "" && s.[0] <> '{' && not (StrSet.mem s keywords)
+(** [is_valid s] tells whether [s] is a valid (non-qualified) Lean
+    identifier, assuming that [s] is UTF-8 encoded. *)
+let is_valid s =
+  let n = String.length s in
+  (* [check p i] checks that the code points of [s] from byte [i] satisfy
+     [p] for the first one and [is_id_rest] for the others. *)
+  let rec check p i =
+    i >= n ||
+    let d = String.get_utf_8_uchar s i in
+    Uchar.utf_decode_is_valid d
+    && p (Uchar.to_int (Uchar.utf_decode_uchar d))
+    && check is_id_rest (i + Uchar.utf_decode_length d)
+  in
+  n > 0 && check is_id_first 0 && not (StrSet.mem s keywords)
 
 (** Translation of terms. *)
 
