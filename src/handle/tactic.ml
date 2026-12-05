@@ -554,13 +554,8 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
     let t = add_args t [l; a; mk_Vari v] in
     (* We do not need to check that [t l a v] is typable and to instantiate
        [l] and [a] since they are going to be discarded by beta-reduction. *)
-    (*match Infer.infer_noexn p c t with
-    | Some(t,_) ->
-      if Unif.solve_noexn p && !p.unsolved = [] then*)
-        let ps, tac = p_tactic ps g env pos t in handle ps tac(*
-      else fatal pos "Did not succeed to solve all typing contraints of (%a)."
-          term t
-    | _ -> fatal pos "(%a) is not typable." term t*)
+    let ps, tac = p_tactic ps g env pos t in
+    handle ps tac
   in
   match elt with
   | P_tac_fail
