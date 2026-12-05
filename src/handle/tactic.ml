@@ -544,6 +544,19 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
   (* Function for checking that an identifier is not already in use. *)
   let check id =
     if Env.mem id.elt env then fatal id.pos "Identifier already in use." in
+  (* Tries to apply tactic term [t] to context variable [v], assuming that [t]
+     is of type [Builtin.typ_tac_hyp]. *)
+  let apply_hyp ps g v t level univ n args =
+    let p = new_problem() in
+    let l = mk_Meta(LibMeta.fresh p level 0,[||]) in
+    let a =
+      mk_Meta(LibMeta.fresh p (Env.to_prod env (mk_Appl(univ,l))) n,args) in
+    let t = add_args t [l; a; mk_Vari v] in
+    (* We do not need to check that [t l a v] is typable and to instantiate
+       [l] and [a] since they are going to be discarded by beta-reduction. *)
+    let ps, tac = p_tactic ps g env pos t in
+    handle ps tac
+  in
   match elt with
   | P_tac_fail
   | P_tac_query _
@@ -553,20 +566,31 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
   | P_tac_admit -> tac_admit ss sym_pos ps gt
   | P_tac_all_hyps t ->
     let t = scope t in
-    let l = mk_Symb (Builtin.get ss pos [] "Level") in
-    let try_assumption (ps: proof_state) (_,(v,a,_)): proof_state =
+    let c = Env.to_ctxt env in
+    let level = mk_Symb (Builtin.get ss pos [] "Level") in
+    let univ = mk_Symb (Builtin.get ss pos [] "Univ") in
+    let eta = mk_Symb (Builtin.get ss pos [] "Type") in
+    let tac = mk_Symb (Builtin.get ss pos [] "Tactic") in
+    let ty = Builtin.typ_tac_hyp level univ eta tac in
+    let p = new_problem () in
+    let t = match Infer.check_noexn p c t ty with
+      | None -> fatal pos "(%a) does not have type (%a)." term t term ty
+      | Some t ->
+        if Unif.solve_noexn p && !p.unsolved=[] then t
+        else fatal pos
+            "Did not succeed to solve all typing contraints of (%a)." term t
+    in
+    let n = List.length env in
+    let args = Env.to_terms env in
+    let f ps (_,(v,_,_)) =
       match ps.proof_goals with
       | [] -> fatal pos "all_hyps called on empty goal list."
       | g :: _ ->
-        let p = new_problem() in
-        let m = mk_Meta(LibMeta.fresh p l 0,[||]) in
-        let t = mk_Appl(mk_Appl(mk_Appl(t,m),a),mk_Vari v) in
-        try let ps, t = p_tactic ps g env pos t in handle ps t
-        with Fatal _ -> ps
+        try apply_hyp ps g v t level univ n args with Fatal _ -> ps
     in
-    let ps' = List.fold_left try_assumption ps gt.goal_hyps in
+    let ps' = List.fold_left f ps gt.goal_hyps in
     if ps' == ps then
-      fatal pos "(all_hyps %a) fails on all assumptions." term t
+      fatal pos "(all_hyps %a) failed on all assumptions." term t
     else ps'
   | P_tac_apply pt ->
       let t = scope pt in
@@ -620,15 +644,26 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
       end
   | P_tac_first_hyp pt ->
     let t = scope pt in
-    let l = mk_Symb (Builtin.get ss pos [] "Level") in
-    let f (_,(v,a,_)) =
-      let p = new_problem() in
-      let m = mk_Meta(LibMeta.fresh p l 0,[||]) in
-      let t = mk_Appl(mk_Appl(mk_Appl(t,m),a),mk_Vari v) in
-      let ps, t = p_tactic ps g env pos t in progress ps t
+    let c = Env.to_ctxt env in
+    let level = mk_Symb (Builtin.get ss pos [] "Level") in
+    let univ = mk_Symb (Builtin.get ss pos [] "Univ") in
+    let eta = mk_Symb (Builtin.get ss pos [] "Type") in
+    let tac = mk_Symb (Builtin.get ss pos [] "Tactic") in
+    let ty = Builtin.typ_tac_hyp level univ eta tac in
+    let p = new_problem () in
+    let t = match Infer.check_noexn p c t ty with
+      | None -> fatal pos "(%a) does not have type (%a)." term t term ty
+      | Some t ->
+        if Unif.solve_noexn p && !p.unsolved=[] then t
+        else fatal pos
+            "Did not succeed to solve all typing contraints of (%a)." term t
     in
+    let n = List.length env in
+    let args = Env.to_terms env in
+    let f (_,(v,_,_)) =
+      try Some (apply_hyp ps g v t level univ n args) with _ -> None in
     begin match List.find_map f gt.goal_hyps with
-    | None -> fatal pos "(first_hyp %a) fails on all assumptions." term t
+    | None -> fatal pos "(first_hyp %a) failed on all assumptions." term t
     | Some new_ps -> new_ps
     end
   | P_tac_have(id, pt) ->
