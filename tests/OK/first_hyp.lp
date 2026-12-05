@@ -11,6 +11,5 @@ end;
 symbol test2 T (a b: τ T): π (P a) → π (P b) → π (P a) ≔
 begin
   assume T a b h1 h2;
-debug +tu;
   first_hyp (λ l p ph, #apply [l]  ph);
 end;
