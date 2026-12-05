@@ -17,12 +17,58 @@ open Common open Pos open Error
 open Parsing open Syntax
 open Stt
 
-(** Valid Rocq identifiers (excluding unicode characters and keywords). *)
+(** Valid Rocq identifiers. Rocq classifies Unicode code points with the
+    function [classify] of clib/unicode.ml, which is based on Unicode general
+    categories: an identifier must start with a letter (categories Lu, Ll,
+    Lt, Lo, Lm) or '_', and can then contain letters, '_', '\'', numbers (Nd,
+    Nl, No but superscripts) and non-spacing marks (Mn). The ranges below
+    have been computed from these tables but are restricted to the ASCII,
+    Latin, IPA, Greek, Cyrillic, phonetic, letter-like, number forms and
+    mathematical alphanumeric blocks. Hence, they cover most identifiers
+    used in practice but not all valid Rocq identifiers (e.g. polytonic
+    Greek or CJK). *)
 
-let is_valid_first_letter =
-  function 'a'..'z' | 'A'..'Z' | '_' -> true | _ -> false
-let is_valid_letter =
-  function 'a'..'z' | 'A'..'Z' | '_' | '0'..'9' | '\'' -> true | _ -> false
+(** Code points that can start an identifier. *)
+let first_ranges =
+  [ 0x41,0x5A; 0x5F,0x5F; 0x61,0x7A (* ASCII *)
+  ; 0xAA,0xAA; 0xB5,0xB5; 0xBA,0xBA; 0xC0,0xD6; 0xD8,0xF6
+  ; 0xF8,0x2C1 (* Latin-1, Latin extended, IPA *)
+  ; 0x370,0x374; 0x376,0x377; 0x37A,0x37D; 0x37F,0x37F; 0x386,0x386
+  ; 0x388,0x38A; 0x38C,0x38C; 0x38E,0x3A1; 0x3A3,0x3F5
+  ; 0x3F7,0x3FF (* Greek and Coptic *)
+  ; 0x400,0x481; 0x48A,0x52F (* Cyrillic *)
+  ; 0x1D00,0x1DBF (* phonetic extensions, e.g. ᵢ *)
+  ; 0x1E00,0x1EFF (* Latin extended additional *)
+  ; 0x2017,0x2017 (* double low line *)
+  ; 0x2071,0x2071; 0x207F,0x207F; 0x2090,0x209C (* subscript letters *)
+  ; 0x2102,0x2102; 0x2107,0x2107; 0x210A,0x2113; 0x2115,0x2115
+  ; 0x2119,0x211D; 0x2124,0x2124; 0x2126,0x2126; 0x2128,0x2128
+  ; 0x212A,0x212D; 0x212F,0x2139; 0x213C,0x213F; 0x2145,0x2149
+  ; 0x214E,0x214E (* letter-like symbols, e.g. ℕ *)
+  ; 0x2183,0x2184 (* number forms *)
+  ; 0x1D400,0x1D454; 0x1D456,0x1D49C; 0x1D49E,0x1D49F; 0x1D4A2,0x1D4A2
+  ; 0x1D4A5,0x1D4A6; 0x1D4A9,0x1D4AC; 0x1D4AE,0x1D4B9; 0x1D4BB,0x1D4BB
+  ; 0x1D4BD,0x1D4C3; 0x1D4C5,0x1D505; 0x1D507,0x1D50A; 0x1D50D,0x1D514
+  ; 0x1D516,0x1D51C; 0x1D51E,0x1D539; 0x1D53B,0x1D53E; 0x1D540,0x1D544
+  ; 0x1D546,0x1D546; 0x1D54A,0x1D550; 0x1D552,0x1D6A5; 0x1D6A8,0x1D6C0
+  ; 0x1D6C2,0x1D6DA; 0x1D6DC,0x1D6FA; 0x1D6FC,0x1D714; 0x1D716,0x1D734
+  ; 0x1D736,0x1D74E; 0x1D750,0x1D76E; 0x1D770,0x1D788; 0x1D78A,0x1D7A8
+  ; 0x1D7AA,0x1D7C2; 0x1D7C4,0x1D7CB (* mathematical alphanumeric *) ]
+
+(** Code points that can occur in an identifier but not at the beginning. *)
+let rest_ranges =
+  [ 0x27,0x27; 0x30,0x39 (* ASCII *)
+  ; 0xBC,0xBE (* fractions *)
+  ; 0x300,0x36F (* combining diacritical marks *)
+  ; 0x483,0x487 (* Cyrillic combining marks *)
+  ; 0x2080,0x2089 (* subscript digits *)
+  ; 0x2150,0x2182; 0x2185,0x2189 (* number forms *)
+  ; 0x1D7CE,0x1D7FF (* mathematical digits *) ]
+
+let in_ranges l c = List.exists (fun (a,b) -> a <= c && c <= b) l
+let is_valid_first c = in_ranges first_ranges c
+let is_valid_rest c = is_valid_first c || in_ranges rest_ranges c
+
 let keywords =
   List.fold_left (fun acc s -> StrSet.add s acc) StrSet.empty
     (* https://rocq-prover.org/refman/language/core/basic.html *)
@@ -33,9 +79,21 @@ let keywords =
     ; "as"; "at"; "cofix"; "else"; "end"; "fix"; "for"; "forall"; "fun"
     ; "if"; "in"; "is"; "let"; "match"; "of"; "return"; "then"; "where"
     ; "with"; "by"; "exists"; "exists2"; "using"]
+
+(** [is_valid s] tells whether [s] is a valid (non-qualified) Rocq
+    identifier, assuming that [s] is UTF-8 encoded. *)
 let is_valid s =
-  s <> "" && is_valid_first_letter s.[0] && String.for_all is_valid_letter s
-  && not (StrSet.mem s keywords)
+  let n = String.length s in
+  (* [check p i] checks that the code points of [s] from byte [i] satisfy
+     [p] for the first one and [is_valid_rest] for the others. *)
+  let rec check p i =
+    i >= n ||
+    let d = String.get_utf_8_uchar s i in
+    Uchar.utf_decode_is_valid d
+    && p (Uchar.to_int (Uchar.utf_decode_uchar d))
+    && check is_valid_rest (i + Uchar.utf_decode_length d)
+  in
+  n > 0 && check is_valid_first 0 && not (StrSet.mem s keywords)
 
 (** Translation of terms. *)
 
