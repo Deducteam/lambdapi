@@ -81,6 +81,24 @@ let is_valid s =
   in
   n > 0 && check is_id_first 0 && not (StrSet.mem s keywords)
 
+let invalid_names = ref StrSet.empty
+
+let add_invalid_name n = invalid_names := StrSet.add n !invalid_names
+
+let check_name s = if not (is_valid s) then add_invalid_name s
+
+let check_path p = List.iter check_name p.elt
+
+let check_names {elt;_} =
+  match elt with
+  | P_require(_,ps) -> List.iter check_path ps
+  | P_require_as(p,i) -> check_path p; check_name i.elt
+  | P_symbol{p_sym_nam={elt=n;_};_}
+    when not (is_mapped n)
+      && not (StrMap.mem n !rmap)
+      && not (is_valid n) -> add_invalid_name n
+  | _ -> ()
+
 (** Translation of terms. *)
 
 let typ_arity h =
@@ -309,26 +327,6 @@ let handle_requires cmds =
 
 let unset_option oc s =
   string oc "set_option "; string oc s; string oc " false\n"
-
-(* Checking names only. *)
-
-let invalid_names = ref StrSet.empty
-
-let add_invalid_name n = invalid_names := StrSet.add n !invalid_names
-
-let check_name s = if not (is_valid s) then add_invalid_name s
-
-let check_path p = List.iter check_name p.elt
-
-let check_names {elt;_} =
-  match elt with
-  | P_require(_,ps) -> List.iter check_path ps
-  | P_require_as(p,i) -> check_path p; check_name i.elt
-  | P_symbol{p_sym_nam={elt=n;_};_}
-    when not (is_mapped n)
-      && not (StrMap.mem n !rmap)
-      && not (is_valid n) -> add_invalid_name n
-  | _ -> ()
 
 (** Main function. *)
 
