@@ -552,9 +552,9 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
       mk_Meta(LibMeta.fresh p (Env.to_prod env (mk_Appl(univ,l))) n,args) in
     let t = add_args t [l; a; mk_Vari v] in
     match Infer.infer_noexn p c t with
-    | Some _ ->
+    | Some(t,_) ->
       if Unif.solve_noexn p && !p.unsolved = [] then
-        let ps, t = p_tactic ps g env pos t in handle ps t
+        let ps, tac = p_tactic ps g env pos t in handle ps tac
       else fatal pos "Did not succeed to solve all typing contraints of (%a)."
           term t
     | _ -> fatal pos "(%a) is not typable." term t
