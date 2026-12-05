@@ -64,7 +64,9 @@ let keywords =
     ; "renaming"; "return"; "scoped"; "section"; "set_option"; "show"
     ; "structure"; "suffices"; "syntax"; "termination_by"; "then"
     ; "theorem"; "this"; "try"; "universe"; "unless"; "unsafe"; "using"
-    ; "variable"; "where"; "with"]
+    ; "variable"; "where"; "with"
+      (* Other reserved names: *)
+    ; "Prop"; "⇒"; "∧"; "∨"]
 
 (** [is_valid s] tells whether [s] is a valid (non-qualified) Lean
     identifier, assuming that [s] is UTF-8 encoded. *)
