@@ -302,10 +302,15 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
         Tool.Lcr.update_cp_pos pos !(sign.Sign.sign_cp_pos) map;
       (ss, None, None)
   | P_builtin(n,qid) ->
-      let s = find_sym ~prt:true ~prv:true ss qid in
-      Builtin.check n ss pos s;
-      Console.out 2 (Color.gre "builtin \"%s\" ≔ %a") n sym s;
-      (Sig_state.add_builtin ss n s, None, None)
+    begin
+      match Builtin.get_check n with
+      | None -> fatal pos {|Unknown builtin "%s".|} n
+      | Some check ->
+        let s = find_sym ~prt:true ~prv:true ss qid in
+        check ss pos s;
+        Console.out 2 (Color.gre "builtin \"%s\" ≔ %a") n sym s;
+        (Sig_state.add_builtin ss n s, None, None)
+    end
   | P_notation(qid,n) ->
       let s = find_sym ~prt:true ~prv:true ss qid in
       (* Check arity. *)
