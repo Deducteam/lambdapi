@@ -544,7 +544,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
   (* Function for checking that an identifier is not already in use. *)
   let check id =
     if Env.mem id.elt env then fatal id.pos "Identifier already in use." in
-  (* Tries to apply tactic term [t] on context variable [v]. *)
+  (* Tries to apply tactic term [t] to context variable [v]. *)
   let apply_hyp ps c g v t level univ n args =
     let p = new_problem() in
     let l = mk_Meta(LibMeta.fresh p level 0,[||]) in
