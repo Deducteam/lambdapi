@@ -246,32 +246,49 @@ let handle_requires cmds =
 let unset_option oc s =
   string oc "set_option "; string oc s; string oc " false\n"
 
+(* Checking names only. *)
+
+let invalid_names = ref StrSet.empty
+
+let add_invalid_name n = invalid_names := StrSet.add n !invalid_names
+
+let check_names _ = ()
+
 let print : string -> p_commands -> unit =
   let space = Str.regexp "[ \t\n]+" in
   let oc = stdout in
-  fun file cmds ->
-  let requires =
-    match !require with
-    | None -> []
-    | Some s -> Str.split space s
-  in
-  List.iter (fun s -> string oc "import "; string oc s; newline oc) requires;
-  match handle_requires cmds with
-  | None -> ()
-  | Some cmd ->
-    newline oc;
-    List.iter (unset_option oc)
-      ["linter.style.header"
-      ;"linter.style.missingEnd"
-      ;"linter.unusedVariables"
-      ;"linter.style.longLine"
-      ;"linter.style.nameCheck"];
-    if !openings <> [] then newline oc;
-    List.iter (open_mod oc) (List.rev !openings);
-    string oc "\nnamespace ";
-    string oc (String.concat "." !Common.Library.root_path);
-    char oc '.';
-    string oc (Filename.chop_extension file);
-    string oc "\n\n";
-    command oc cmd;
-    commands oc cmds
+  fun file cs ->
+  if !Stt.only_check_names then
+    begin
+      Stream.iter check_names cs;
+      StrSet.iter (Format.printf "%s\n") !invalid_names
+    end
+  else
+    begin
+      let requires =
+        match !require with
+        | None -> []
+        | Some s -> Str.split space s
+      in
+      List.iter
+        (fun s -> string oc "import "; string oc s; newline oc) requires;
+      match handle_requires cs with
+      | None -> ()
+      | Some cmd ->
+        newline oc;
+        List.iter (unset_option oc)
+          ["linter.style.header"
+          ;"linter.style.missingEnd"
+          ;"linter.unusedVariables"
+          ;"linter.style.longLine"
+          ;"linter.style.nameCheck"];
+        if !openings <> [] then newline oc;
+        List.iter (open_mod oc) (List.rev !openings);
+        string oc "\nnamespace ";
+        string oc (String.concat "." !Common.Library.root_path);
+        char oc '.';
+        string oc (Filename.chop_extension file);
+        string oc "\n\n";
+        command oc cmd;
+        commands oc cs
+    end
