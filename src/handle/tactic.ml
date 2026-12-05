@@ -571,9 +571,9 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
     let c = Env.to_ctxt env in
     let level = mk_Symb (Builtin.get ss pos [] "Level") in
     let univ = mk_Symb (Builtin.get ss pos [] "Univ") in
-    let typ = mk_Symb (Builtin.get ss pos [] "Type") in
+    let eta = mk_Symb (Builtin.get ss pos [] "Type") in
     let tac = mk_Symb (Builtin.get ss pos [] "Tactic") in
-    let ty = Builtin.typ_tac_hyp level univ typ tac in
+    let ty = Builtin.typ_tac_hyp level univ eta tac in
     let p = new_problem () in
     let t = match Infer.check_noexn p c t ty with
       | None -> fatal pos "(%a) does not have type (%a)." term t term ty
