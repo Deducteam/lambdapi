@@ -404,26 +404,28 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             (*FIXME: compute config only once in a proof*)
             let c = get_config ss pos in
             match Hashtbl.find c s.sym_name, ts with
-            | T_abstract, [_; _; _; e; t; Abst (u, bi)] -> begin
+            | T_abstract, [_; _; _; e; t; Abst (u, bt)] -> begin
                match Eval.whnf ctx u with
                  Prod(tte,_) -> begin
-                   let p = Rewrite.bind_pattern e t in
-                   let bi = subst bi (mk_Abst (tte,p)) in
+                   let z = new_var "z" in
+                   let rw = Rewrite.bind_pattern [] z e [] t in
+                   let pred = mk_Abst (tte, bind_var z rw) in
+                   let tac = subst bt pred in
                    let ctx = Env.to_ctxt env in
-                   let bi = match Eval.whnf ctx bi with
-                     | Abst (ty, bi) ->
+                   let tac = match Eval.whnf ctx tac with
+                     | Abst (ty, bt) ->
                          begin match Eval.whnf ctx ty with
                          | Prod(te, _) ->
                              let v = new_var "x" in
-                             subst bi (mk_Abst (te, bind_var v (mk_Vari v)))
+                             subst bt (mk_Abst (te, bind_var v (mk_Vari v)))
                          | _ ->
                              fatal pos "ABSTRACT fails on type: %a\n" term ty
                          end
-                     | bi ->
-                         fatal pos "ABSTRACT fails on term: %a\n" term bi
+                     | bt ->
+                         fatal pos "ABSTRACT fails on term: %a\n" term bt
                    in
-                   if Logger.log_enabled() then log "ABSTRACT %a\n" term bi;
-                   ps, mk(P_tac_eval(p_term bi))
+                   if Logger.log_enabled() then log "ABSTRACT %a\n" term tac;
+                   ps, mk(P_tac_eval(p_term tac))
                  end
                | _ -> assert false
               end
