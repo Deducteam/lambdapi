@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Errors in term substitution functions which were leading to some exponential behavior with many have's.
+- Type of symbols associated to the builtin `"change"`.
 
 ## 4.0.0 (2026-11-05)
 
