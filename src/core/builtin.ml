@@ -234,7 +234,7 @@ let _ =
   register_typ "apply" t1;
   register_typ "assume" (arr str t2);
   register_typ "assumption" tac;
-  register_typ "change" t1;
+  register_typ "change" (prod lvl (fun l -> arr (univ (var l)) tac));
   register_typ "compose" (arr tac (arr tac tac));
   register_typ "fail" tac;
   register_typ "first_hyp" (arr t1 tac);
