@@ -448,7 +448,9 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             | T_assume, _ -> assert false
             | T_assumption, [] -> ps, mk P_tac_assumption
             | T_assumption, _ -> assert false
-            | T_change, [_;_;t] -> ps, mk(P_tac_change (p_term t))
+            | T_change, [l;a] ->
+              let eta = mk_Symb (Builtin.get ss pos [] "Type") in
+              ps, mk(P_tac_change (p_term(mk_Appl(mk_Appl(eta,l),a))))
             | T_change, _ -> assert false
             | T_compose, [t1;t2] ->
               let ps = handle ps (tac_eval t1) in ps, tac_eval t2

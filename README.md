@@ -15,6 +15,7 @@ User interfaces
 
 - [Emacs](https://lambdapi.readthedocs.io/en/latest/emacs.html)
 - [VSCode](https://lambdapi.readthedocs.io/en/latest/vscode.html)
+- [Zed](https://lambdapi.readthedocs.io/en/latest/zed.html)
 
 Libraries
 ---------
@@ -29,6 +30,7 @@ Examples
 - [inductive-recursive type definition](https://github.com/Deducteam/lambdapi/blob/master/tests/OK/indrec.lp)
 - [inductive-inductive type definition](https://github.com/Deducteam/lambdapi/blob/master/tests/OK/indind.lp)
 - [library on natural numbers, integers and polymorphic lists](https://github.com/Deducteam/lambdapi-stdlib)
+- [port of Isabelle/ZF](https://github.com/ciaran-matthew-dunne/lambdapi-zf) (Zermelo-Fraenkel set theory with choice)
 
 Some users
 ----------
