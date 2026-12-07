@@ -11,7 +11,6 @@ mkdir -p $dir
 pwd > $dir/SRC
 
 cd tests/OK
-
 ls -1 *.lp > $dir/FILES
 
 exclude () {
