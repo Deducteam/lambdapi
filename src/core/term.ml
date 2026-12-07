@@ -413,6 +413,8 @@ and msubst : mbinder -> term array -> term = fun (bi,tm,env) vs ->
   let n = Array.length bi.mbinder_name in
   assert (Array.length vs = n);
   let rec msubst t =
+(*    if Logger.log_enabled() then
+      log "msubst %a %a" (D.array term) vs term t;*)
     match unfold t with
     | Bvar (InSub p) -> assert bi.mbinder_bound.(p); vs.(p)
     | Bvar (InEnv p) -> env.(p)
