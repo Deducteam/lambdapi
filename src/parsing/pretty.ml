@@ -45,8 +45,10 @@ let _ = let open LpLexer in
     ; "inductive", INDUCTIVE
     ; "infix", INFIX
     ; "injective", INJECTIVE
+    ; "instance", INSTANCE
     ; "left", SIDE(Pratter.Left)
     ; "let", LET
+    ; "napply", NAPPLY
     ; "off", SWITCH(false)
     ; "on", SWITCH(true)
     ; "opaque", OPAQUE
@@ -72,6 +74,7 @@ let _ = let open LpLexer in
     ; "symbol", SYMBOL
     ; "symmetry", SYMMETRY
     ; "type", TYPE_QUERY
+    ; "typeclass", TYPECLASS
     ; "TYPE", TYPE_TERM
     ; "unif_rule", UNIF_RULE
     ; "verbose", VERBOSE
@@ -99,7 +102,9 @@ let modifier : p_modifier pp = fun ppf {elt; _} ->
   | P_expo(e)   -> Print.expo ppf e
   | P_mstrat(s) -> Print.match_strat ppf s
   | P_prop(p)   -> Print.prop ppf p
-  | P_opaq      -> out ppf "opaque "
+  | P_opaque      -> out ppf "opaque "
+  | P_typeclass -> out ppf "typeclass "
+  | P_instance -> out ppf "instance "
 
 (* ends with a space if the list is not empty *)
 let modifiers : p_modifier list pp = List.pp modifier ""
@@ -332,6 +337,8 @@ let rec tactic : p_tactic pp = fun ppf { elt;  _ } ->
   | P_tac_generalize id -> out ppf "generalize %a" ident id
   | P_tac_have (id, t) -> out ppf "have %a: %a" ident id term t
   | P_tac_induction -> out ppf "induction"
+  | P_tac_napply (None,t) -> out ppf "napply %a" term t
+  | P_tac_napply (Some n,t) -> out ppf "napply [%d] %a" n term t
   | P_tac_orelse(t1,t2) -> out ppf "orelse %a %a" tactic t1 tactic t2
   | P_tac_query q -> query ppf q
   | P_tac_refine t -> out ppf "refine %a" term t
@@ -353,6 +360,7 @@ let rec tactic : p_tactic pp = fun ppf { elt;  _ } ->
   | P_tac_why3 p ->
       let prover ppf s = out ppf " \"%s\"" s in
       out ppf "why3%a" (Option.pp prover) p
+  | P_tac_with_goal (l,t) -> out ppf "with_goal %a %a" term l term t
 
 let rec subproof : p_subproof pp = fun ppf sp ->
   out ppf "{@[<hv2>@ %a@ @]}" proofsteps sp
@@ -413,7 +421,9 @@ let command : p_command pp = fun ppf { elt; _ } ->
     end
   | P_unif_rule ur -> out ppf "unif_rule %a" unif_rule ur
   | P_coercion c -> out ppf "%a" (rule "coerce_rule") c
-  | P_opaque qid -> out ppf "opaque %a" qident qid
+  | P_cmd_opaque qid -> out ppf "opaque %a" qident qid
+  | P_cmd_typeclass qid -> out ppf "typeclass %a" qident qid
+  | P_cmd_instance qid -> out ppf "instance %a" qident qid
   end;
   out ppf ";"
 

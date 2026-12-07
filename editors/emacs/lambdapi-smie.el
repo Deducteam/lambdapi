@@ -19,6 +19,7 @@
     "generalize"
     "have"
     "induction"
+    "napply"
     "orelse"
     "refine"
     "reflexivity"
@@ -123,6 +124,7 @@
               ("generalize" ident)
               ("have" ident ":" term)
               ("induction")
+              ("napply" term term)
               ("orelse" tactic)
               ("refine" term)
               ("reflexivity")
@@ -141,10 +143,12 @@
                  ("commutative" modifiers)
                  ("constant" modifiers)
                  ("injective" modifiers)
+                 ("instance" modifiers)
                  ("opaque" modifiers)
                  ("private" modifiers)
                  ("protected" modifiers)
-                 ("sequential" modifiers))
+                 ("sequential" modifiers)
+                 ("typeclass" modifiers))
       (constructor (args ":" term))
       (constructors (constructor) (constructors "|" constructor))
       (inductive (args ":" term "≔" constructors))

@@ -14,6 +14,7 @@ currently, deactivate goal display.
 
    emacs.rst
    vscode.rst
+   zed.rst
    vim.rst
 
 .. _LSP protocol: https://microsoft.github.io/language-server-protocol/

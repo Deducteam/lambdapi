@@ -1,4 +1,4 @@
-MAKEFLAGS += -r -k -j$(shell nproc)
+MAKEFLAGS += -r -k -j$(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)
 
 LPO_MK := lpo.mk
 
@@ -42,3 +42,9 @@ install: lambdapi.pkg $(LP) $(LPO)
 uninstall: lambdapi.pkg
 	@echo lambdapi uninstall ...
 	@lambdapi uninstall
+
+.PHONY: print-undefined
+print-undefined: $(LP:%=%-undefined)
+
+%.lp-undefined: %.lp
+	lambdapi undefined $<

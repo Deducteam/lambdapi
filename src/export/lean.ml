@@ -17,6 +17,90 @@ open Common open Pos open Error
 open Parsing open Syntax
 open Stt
 
+(** Valid Lean identifiers (not escaped with « »), following the functions
+    isLetterLike, isSubScriptAlnum, isIdFirst and isIdRest of
+    https://github.com/leanprover/lean4/blob/master/src/Init/Meta.lean. The
+    functions below take as argument a Unicode code point. *)
+
+let is_letter_like c =
+  (0x3b1 <= c && c <= 0x3c9 && c <> 0x3bb) (* lower Greek but λ *)
+  || (0x391 <= c && c <= 0x3a9 && c <> 0x3a0 && c <> 0x3a3)
+     (* upper Greek but Π and Σ *)
+  || (0x3ca <= c && c <= 0x3fb) (* Coptic letters *)
+  || (0x1f00 <= c && c <= 0x1ffe) (* polytonic Greek extended *)
+  || (0x2100 <= c && c <= 0x214f) (* letter-like block *)
+  || (0x1d49c <= c && c <= 0x1d59f)
+     (* Latin letters: script, double-struck, Fraktur *)
+
+let is_sub_script_alnum c =
+  (0x2080 <= c && c <= 0x2089) (* numeric subscripts *)
+  || (0x2090 <= c && c <= 0x209c)
+  || (0x1d62 <= c && c <= 0x1d6a)
+
+let is_ascii_alpha c =
+  (0x61 <= c && c <= 0x7a) || (0x41 <= c && c <= 0x5a)
+
+let is_ascii_digit c = 0x30 <= c && c <= 0x39
+
+let is_id_first c = is_ascii_alpha c || c = 0x5f (*_*) || is_letter_like c
+
+let is_id_rest c =
+  is_id_first c || is_ascii_digit c
+  || c = 0x27 (*'*) || c = 0x21 (*!*) || c = 0x3f (*?*)
+  || is_sub_script_alnum c
+
+let keywords =
+  List.fold_left (fun acc s -> StrSet.add s acc) StrSet.empty
+    (* Identifier-like tokens of Lean 4 core. *)
+    ["_"; "Prop"; "Sort"; "Type"; "abbrev"; "at"; "attribute"; "axiom"
+    ; "break"; "by"; "calc"; "catch"; "class"; "continue"; "decreasing_by"
+    ; "def"; "deriving"; "do"; "else"; "end"; "example"; "export"
+    ; "extends"; "finally"; "for"; "forall"; "from"; "fun"; "have"
+    ; "hiding"; "if"; "import"; "in"; "include"; "inductive"; "infix"
+    ; "infixl"; "infixr"; "instance"; "let"; "local"; "macro"
+    ; "macro_rules"; "match"; "mut"; "mutual"; "namespace"; "nofun"
+    ; "nomatch"; "noncomputable"; "nonrec"; "notation"; "omit"; "opaque"
+    ; "open"; "partial"; "postfix"; "prefix"; "private"; "protected"
+    ; "renaming"; "return"; "scoped"; "section"; "set_option"; "show"
+    ; "structure"; "suffices"; "syntax"; "termination_by"; "then"
+    ; "theorem"; "this"; "try"; "universe"; "unless"; "unsafe"; "using"
+    ; "variable"; "where"; "with"]
+
+(** [is_valid s] tells whether [s] is a valid (non-qualified) Lean
+    identifier, assuming that [s] is UTF-8 encoded. *)
+let is_valid s =
+  let n = String.length s in
+  (* [check p i] checks that the code points of [s] from byte [i] satisfy
+     [p] for the first one and [is_id_rest] for the others. *)
+  let rec check p i =
+    i >= n ||
+    let d = String.get_utf_8_uchar s i in
+    Uchar.utf_decode_is_valid d
+    && p (Uchar.to_int (Uchar.utf_decode_uchar d))
+    && check is_id_rest (i + Uchar.utf_decode_length d)
+  in
+  n > 0 && check is_id_first 0 && not (StrSet.mem s keywords)
+
+let invalid_names = ref StrSet.empty
+
+let add_invalid_name n = invalid_names := StrSet.add n !invalid_names
+
+let check_name s = if not (is_valid s) then add_invalid_name s
+
+let check_path p = List.iter check_name p.elt
+
+let check_names {elt;_} =
+  match elt with
+  | P_require(_,ps) -> List.iter check_path ps
+  | P_require_as(p,i) -> check_path p; check_name i.elt
+  | P_symbol{p_sym_nam={elt=n;_};_}
+    when not (is_mapped n)
+      && not (StrMap.mem n !rmap)
+      && not (is_valid n) -> add_invalid_name n
+  | _ -> ()
+
+(** Translation of terms. *)
+
 let typ_arity h =
   match h.elt with
   | P_Iden({elt=(_,sym_name);_},true) when !stt ->
@@ -38,8 +122,6 @@ let is_typ_Set = function
 
 let nonempty oc =
   List.iter (fun id -> string oc " [Nonempty "; param_id oc id; char oc ']')
-
-(** Translation of terms. *)
 
 let rec term oc t =
   (*if Logger.log_enabled() then
@@ -246,32 +328,43 @@ let handle_requires cmds =
 let unset_option oc s =
   string oc "set_option "; string oc s; string oc " false\n"
 
+(** Main function. *)
+
 let print : string -> p_commands -> unit =
   let space = Str.regexp "[ \t\n]+" in
   let oc = stdout in
-  fun file cmds ->
-  let requires =
-    match !require with
-    | None -> []
-    | Some s -> Str.split space s
-  in
-  List.iter (fun s -> string oc "import "; string oc s; newline oc) requires;
-  match handle_requires cmds with
-  | None -> ()
-  | Some cmd ->
-    newline oc;
-    List.iter (unset_option oc)
-      ["linter.style.header"
-      ;"linter.style.missingEnd"
-      ;"linter.unusedVariables"
-      ;"linter.style.longLine"
-      ;"linter.style.nameCheck"];
-    if !openings <> [] then newline oc;
-    List.iter (open_mod oc) (List.rev !openings);
-    string oc "\nnamespace ";
-    string oc (String.concat "." !Common.Library.root_path);
-    char oc '.';
-    string oc (Filename.chop_extension file);
-    string oc "\n\n";
-    command oc cmd;
-    commands oc cmds
+  fun file cs ->
+  if !Stt.only_check_names then
+    begin
+      Stream.iter check_names cs;
+      StrSet.iter (Format.printf "%s\n") !invalid_names
+    end
+  else
+    begin
+      let requires =
+        match !require with
+        | None -> []
+        | Some s -> Str.split space s
+      in
+      List.iter
+        (fun s -> string oc "import "; string oc s; newline oc) requires;
+      match handle_requires cs with
+      | None -> ()
+      | Some cmd ->
+        newline oc;
+        List.iter (unset_option oc)
+          ["linter.style.header"
+          ;"linter.style.missingEnd"
+          ;"linter.unusedVariables"
+          ;"linter.style.longLine"
+          ;"linter.style.nameCheck"];
+        if !openings <> [] then newline oc;
+        List.iter (open_mod oc) (List.rev !openings);
+        string oc "\nnamespace ";
+        string oc (String.concat "." !Common.Library.root_path);
+        char oc '.';
+        string oc (Filename.chop_extension file);
+        string oc "\n\n";
+        command oc cmd;
+        commands oc cs
+    end

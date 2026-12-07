@@ -163,6 +163,22 @@ Finaly, here is an example of strictly-positive inductive type:
    assert p a b c x ⊢ ind_𝕆 p a b c (s x) ≡ b x (ind_𝕆 p a b c x);
    assert p a b c x y ⊢ ind_𝕆 p a b c (l x) ≡ c x (λ y, ind_𝕆 p a b c (x y));
 
+.. _instance:
+
+``instance``
+---------------
+
+The command ``instance`` declares as typeclass instance (see
+:ref:`typeclass modifiers <typeclass_modifiers>`) a previously defined symbol.
+
+Note that an instance declared in another module is activated only if
+the corresponding module is open.
+
+::
+
+  typeclass π; // One can now declare instances of [π P] for any proposition [P]
+  instance ⊤ᵢ; // A proof of ⊤ can now be automatically infered.
+
 .. _notation:
 
 ``notation``
@@ -253,8 +269,9 @@ The command ``opaque`` allows to set opaque (see **Opacity modifier**) a previou
 ``[private] open``
 ------------------
 
-Puts into scope the symbols of the previously required modules given
-in arguments.
+The ``open`` command puts in scope the symbols of the previously
+required modules given in arguments, and loads their typeclasses and
+instances.
 
 Non-private ``open`` commands are transitively inherited: if A opens B
 and B opens C, then the symbols of C are also put in scope in the
@@ -269,7 +286,7 @@ environment of A.
 Note that ``open`` always takes as arguments qualified
 identifiers. See :doc:`module` for more details.
 
-Note that aliased modules cannot be open.
+Note also that aliased modules cannot be open.
 
 .. _require:
 
@@ -487,6 +504,28 @@ the system with additional information on its properties and behavior.
     canonical term headed by ``f`` is of the form ``f t₁ (f t₂ (f t₃ …
     tₙ) … )``. Moreover, in both cases, we have ``t₁ ≤ t₂ ≤ … ≤ tₙ``.
 
+.. _typeclass_modifiers:
+
+- **Typeclass modifiers** add rules to the typeclass solver.
+
+  - ``typeclass``: ``typeclass symbol f:A`` declares ``f`` as a typeclass. ``f`` must be of type ``T → TYPE`` for some type ``T``.
+  - ``instance``: ``instance symbol f:A`` declares ``f`` as an instance. ``f`` must be of type ``… → C t`` or ``… Π x, C t`` with ``C`` a typeclass.
+
+   Here is an example of use:
+
+::
+
+   injective typeclass symbol zero_class : Set → TYPE;
+   constant symbol mk_zero [A : Set] : τ A → zero_class A;
+   symbol _0 [A : Set] [B : zero_class A] : τ A;
+   rule @_0 _ (mk_zero $zero) ↪ $zero;
+   // the boolean interpretation of 0 is false
+   instance symbol bool_zero : zero_class bool ≔ mk_zero false;
+   assert ⊢ _0 ≡ false;
+
+  Note that typeclasses and instances declared in other modules are
+  activated only if the corresponding modules are open.
+
 - **Exposition modifiers** define how a symbol can be used outside the
   module where it is defined. By default, the symbol can be used
   without restriction.
@@ -548,6 +587,18 @@ arguments must be explicitly given.
 
 **Notations**: Some notation can be declared for a symbol using the
 commands :ref:`notation` and :ref:`builtin`.
+
+.. _typeclass:
+
+``typeclass``
+---------------
+
+The command ``typeclass`` declares as typeclass (see
+:ref:`typeclass modifiers <typeclass_modifiers>`) a previously defined symbol.
+
+::
+
+   typeclass π; //One can now declare instances of [π P] for any proposition [P]
 
 .. _unif_rule:
 

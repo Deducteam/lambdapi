@@ -65,12 +65,14 @@ let string_of_token =
   | INDUCTIVE -> q"inductive"
   | INFIX -> q"infix"
   | INJECTIVE -> q"injective"
+  | INSTANCE -> q"instance"
   | INT _ -> q"integer"
   | LAMBDA -> q"λ"
   | LET -> q"let"
   | L_CU_BRACKET -> q"{"
   | L_PAREN -> q"("
   | L_SQ_BRACKET -> q"["
+  | NAPPLY -> q"napply"
   | NOTATION -> q"notation"
   | OPAQUE -> q"opaque"
   | OPEN -> q"open"
@@ -113,6 +115,7 @@ let string_of_token =
   | THICKARROW -> q"=>" (* only in Rocq *)
   | TRY -> q"try"
   | TURNSTILE -> q"⊢"
+  | TYPECLASS -> q"typeclass"
   | TYPE_QUERY -> q"type"
   | TYPE_TERM -> q"TYPE"
   | UID _ -> "non-qualified identifier"
@@ -610,12 +613,18 @@ and command (lb:'token lexbuf) : p_command =
  let p_sym_mod = list modifier_tks modifier lb in
  try begin
  match p_sym_mod with
- | [{elt=P_opaq;_}] ->
+ | [{elt=P_opaque|P_typeclass|P_instance as elt;_}] ->
     begin match current_token lb with
     | UID _
     | QID _ ->
        let i = qid lb in
-       extend_pos lb (*__FUNCTION__*) pos1 (P_opaque i)
+       let cmd = match elt with
+         | P_opaque -> P_cmd_opaque i
+         | P_typeclass -> P_cmd_typeclass i
+         | P_instance -> P_cmd_instance i
+         | _ -> assert false
+       in
+       extend_pos lb (*__FUNCTION__*) pos1 cmd
     | SYMBOL ->
        extend_pos lb (*__FUNCTION__*) pos1 (symbol p_sym_mod lb)
     | _ -> expected lb "" [UID"";QID[];SYMBOL]
@@ -777,8 +786,8 @@ and constructor (lb:'token lexbuf): p_ident * p_term =
   i, make_prod lb (fst pos1) ps t (snd (current_pos lb))
 
 and modifier_tks =
-  [SIDE Pratter.Left;ASSOCIATIVE;COMMUTATIVE;CONSTANT;INJECTIVE;OPAQUE;
-   PRIVATE;PROTECTED;SEQUENTIAL]
+  [SIDE Pratter.Left;ASSOCIATIVE;COMMUTATIVE;CONSTANT;INJECTIVE;INSTANCE;
+   OPAQUE;PRIVATE;PROTECTED;SEQUENTIAL;TYPECLASS]
 and modifier (lb:'token lexbuf): p_modifier =
   if log_enabled() then log "%s" __FUNCTION__;
   match current_token lb with
@@ -807,7 +816,15 @@ and modifier (lb:'token lexbuf): p_modifier =
   | OPAQUE ->
       let pos1 = current_pos lb in
       consume_token lb;
-      extend_pos lb (*__FUNCTION__*) pos1 P_opaq
+      extend_pos lb (*__FUNCTION__*) pos1 P_opaque
+  | TYPECLASS ->
+      let pos1 = current_pos lb in
+      consume_token lb;
+      extend_pos lb (*__FUNCTION__*) pos1 P_typeclass
+  | INSTANCE ->
+      let pos1 = current_pos lb in
+      consume_token lb;
+      extend_pos lb (*__FUNCTION__*) pos1 P_instance
   | PRIVATE ->
       let pos1 = current_pos lb in
       consume_token lb;
@@ -1155,8 +1172,8 @@ and proof_end (l:p_proof) (lb:'token lexbuf): p_proof * p_proof_end =
 
 and tactic_tks() =
   [ADMIT;ALL_HYPS;APPLY;ASSUME;ASSUMPTION;CHANGE;EVAL;FAIL;FIRST_HYP;FOCUS;
-   GENERALIZE;HAVE;INDUCTION;ORELSE;REFINE;REFLEXIVITY;REMOVE;REPEAT;REWRITE;
-   SET;SIMPLIFY;SOLVE;SYMMETRY;TRY;WHY3] @ (query_tks())
+   GENERALIZE;HAVE;INDUCTION;NAPPLY;ORELSE;REFINE;REFLEXIVITY;REMOVE;REPEAT;
+   REWRITE;SET;SIMPLIFY;SOLVE;SYMMETRY;TRY;WHY3] @ (query_tks())
 and tactic (lb:'token lexbuf): p_tactic =
   if log_enabled() then log "%s" __FUNCTION__;
   match current_token lb with
@@ -1237,6 +1254,11 @@ and tactic (lb:'token lexbuf): p_tactic =
       let pos1 = current_pos lb in
       consume_token lb;
       make_pos pos1 P_tac_induction
+  | NAPPLY ->
+      let pos1 = current_pos lb in
+      consume_token lb;
+      let t = term lb in
+      extend_pos lb (*__FUNCTION__*) pos1 (P_tac_napply (None,t))
   | ORELSE ->
       let pos1 = current_pos lb in
       consume_token lb;

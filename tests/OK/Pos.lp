@@ -51,7 +51,7 @@ begin
   assume x y h; refine ind_eq h (λ x, istrue(isO x)) ⊤ᵢ;
 end;
 
-opaque opaque symbol caseH x : π(x = H ∨ x ≠ H) ≔
+opaque symbol caseH x : π(x = H ∨ x ≠ H) ≔
 begin
   induction
   { assume x h; apply ∨ᵢ₂; refine I≠H }
@@ -67,7 +67,7 @@ rule projO (O $x) ↪ $x
 with projO (I $x) ↪ I $x
 with projO H ↪ H;
 
-opaque opaque symbol O_inj p q : π(O p = O q) → π(p = q) ≔
+opaque symbol O_inj p q : π(O p = O q) → π(p = q) ≔
 begin
   assume p q h; apply feq projO h
 end;
@@ -78,7 +78,7 @@ rule projI (I $x) ↪ $x
 with projI (O $x) ↪ O $x
 with projI H ↪ H;
 
-opaque opaque symbol I_inj p q : π(I p = I q) → π(p = q) ≔
+opaque symbol I_inj p q : π(I p = I q) → π(p = q) ≔
 begin
   assume p q h; apply feq projI h
 end;
@@ -101,7 +101,7 @@ with val (I $x) ↪ val (O $x) +1;
 
 assert ⊢ val (O (I H)) ≡ 6;
 
-opaque opaque symbol valS x : π(val (succ x) = val x +1) ≔
+opaque symbol valS x : π(val (succ x) = val x +1) ≔
 begin
   induction
   { assume x h; simplify; rewrite h; simplify; rewrite addn0; rewrite addnS; reflexivity}
@@ -109,7 +109,7 @@ begin
   { reflexivity }
 end;
 
-opaque opaque symbol val_surj [n] : π(n ≠ 0 ⇒ `∃ x, val x = n) ≔
+opaque symbol val_surj [n] : π(n ≠ 0 ⇒ `∃ x, val x = n) ≔
 begin
   induction
   { assume h; apply ⊥ₑ; apply h; reflexivity }
@@ -120,7 +120,7 @@ begin
   }
 end;
 
-opaque opaque symbol val≠0 x : π(val x ≠ 0) ≔
+opaque symbol val≠0 x : π(val x ≠ 0) ≔
 begin
   induction
   { assume x h; refine s≠0 }
@@ -133,12 +133,12 @@ begin
   { refine s≠0 }
 end;
 
-opaque opaque symbol 2*val≠0 x : π(val x + val x ≠ 0) ≔
+opaque symbol 2*val≠0 x : π(val x + val x ≠ 0) ≔
 begin
   assume x h; apply ⊥ₑ; apply val≠0 x; apply 2*=0; apply h
 end;
 
-opaque opaque symbol val_inj [x y] : π(val x = val y) → π(x = y) ≔
+opaque symbol val_inj [x y] : π(val x = val y) → π(x = y) ≔
 begin
   induction
   { assume x h; induction
@@ -786,3 +786,5 @@ builtin "10" ≔ _10;
 
 builtin "+" ≔ add;
 builtin "*" ≔ mul;
+
+assert ⊢ add 001009 11 ≡ 01020;

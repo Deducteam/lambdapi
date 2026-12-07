@@ -344,7 +344,7 @@ let add_command c =
 (*-------------------------------------------------------------------------*)
 
 let sign_of_path p =
-  let ss = Core.Sig_state.dummy in
+  let ss = Handle.Elpi_handle.Sig_state.dummy in
   match !timeout with
   | None -> Handle.Compile.compile ss p
   | Some i ->
@@ -415,7 +415,8 @@ language. Pipe the output to 'dot -Tpng | display' to display it.|}
           Common.Error.fatal_no_pos "Unknown ghost symbol %s." id
       else
         try Core.Sig_state.find_sym ~prt:true ~prv:true
-              (Core.Sig_state.of_sign sign) (Common.Pos.none qid)
+              (Handle.Elpi_handle.Sig_state.of_sign sign)
+              (Common.Pos.none qid)
         with Not_found ->
           Common.Error.fatal_no_pos "Unknown symbol %a.%s."
             Common.Path.pp p id
@@ -465,7 +466,7 @@ let cmd_depend =
   fun args ->
     Parsing.Package.set_root_path ".";
     match parse_options c.options args with
-    | [] -> Lplib.Extra.iter_files Tool.Depend.print_deps "."
+    | [] -> Lplib.Extra.iter_lp_dk_files Tool.Depend.print_deps "."
     | files -> List.iter Tool.Depend.print_deps files
 
 (*-------------------------------------------------------------------------*)
@@ -836,17 +837,22 @@ let cmd_install =
       run_command !dry_run ("mkdir -p "^dest_dir);
       run_command !dry_run
         ("cp -p -f "^Parsing.Package.pkg_file^" "^dest_dir);
-      Lplib.Extra.iter_files install_src_and_obj "."
-    | files ->
+      Lplib.Extra.iter_lp_dk_files install_src_and_obj "."
+    | f::files ->
+      Parsing.Package.set_root_path (Filename.dirname f);
       let install f =
         let dest =
-          Parsing.Package.set_root_path (Filename.dirname f);
-          Common.Library.install_path f
+          if Filename.basename f = Parsing.Package.pkg_file then
+            Filename.concat (Common.Library.get_lib_root())
+              Parsing.Package.pkg_file
+          else Common.Library.install_path f
         in
-        run_command !dry_run ("mkdir -p "^Filename.dirname dest);
-        run_command !dry_run ("cp -p -f "^Filename.quote f^" "^dest)
+        run_command !dry_run
+          ("mkdir -p "^Filename.quote(Filename.dirname dest));
+        run_command !dry_run
+          ("cp -p -f "^Filename.quote f^" "^Filename.quote dest)
       in
-      List.iter install files
+      install f; List.iter install files
 
 (*-------------------------------------------------------------------------*)
 (** lsp command *)
@@ -960,7 +966,7 @@ let sig_state_of_require() =
             (Parsing.Syntax.P_require
                (Some false,
                 [Common.Pos.none (Parsing.Parser.path_of_string r)]))))
-    Core.Sig_state.dummy !require
+    Handle.Elpi_handle.Sig_state.dummy !require
 
 let search_options = opt_require :: compile_options
 
