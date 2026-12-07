@@ -86,6 +86,13 @@ If the focused goal is of the form ``Π x:I …, …`` with ``I`` an
 inductive type, then ``induction`` refines it by applying the
 induction principle of ``I``.
 
+.. _napply:
+
+``napply``
+----------
+
+``napply t`` refines the current goal with ``t _ … _``, in the same way as ``apply t```, but the number of additional parameters is computed differently: it is the number of products in ``t`` minus the number of products in the current goal.
+
 .. _refine:
 
 ``refine``

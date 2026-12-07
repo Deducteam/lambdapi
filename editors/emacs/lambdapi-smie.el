@@ -19,6 +19,7 @@
     "generalize"
     "have"
     "induction"
+    "napply"
     "orelse"
     "refine"
     "reflexivity"
@@ -123,6 +124,7 @@
               ("generalize" ident)
               ("have" ident ":" term)
               ("induction")
+              ("napply" term term)
               ("orelse" tactic)
               ("refine" term)
               ("reflexivity")

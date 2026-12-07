@@ -48,6 +48,7 @@ let _ = let open LpLexer in
     ; "instance", INSTANCE
     ; "left", SIDE(Pratter.Left)
     ; "let", LET
+    ; "napply", NAPPLY
     ; "off", SWITCH(false)
     ; "on", SWITCH(true)
     ; "opaque", OPAQUE
@@ -336,6 +337,8 @@ let rec tactic : p_tactic pp = fun ppf { elt;  _ } ->
   | P_tac_generalize id -> out ppf "generalize %a" ident id
   | P_tac_have (id, t) -> out ppf "have %a: %a" ident id term t
   | P_tac_induction -> out ppf "induction"
+  | P_tac_napply (None,t) -> out ppf "napply %a" term t
+  | P_tac_napply (Some n,t) -> out ppf "napply [%d] %a" n term t
   | P_tac_orelse(t1,t2) -> out ppf "orelse %a %a" tactic t1 tactic t2
   | P_tac_query q -> query ppf q
   | P_tac_refine t -> out ppf "refine %a" term t

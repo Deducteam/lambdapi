@@ -69,6 +69,7 @@ type token =
   | INJECTIVE
   | INSTANCE
   | LET
+  | NAPPLY
   | NOTATION
   | OPAQUE
   | OPEN
@@ -357,6 +358,7 @@ let rec token ~allow_rocq_syntax lb =
   | "instance" -> INSTANCE
   | "left" -> SIDE(Pratter.Left)
   | "let" -> LET
+  | "napply" -> NAPPLY
   | "notation" -> NOTATION
   | "off" -> SWITCH(false)
   | "on" -> SWITCH(true)

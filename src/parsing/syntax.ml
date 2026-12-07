@@ -295,6 +295,7 @@ type p_tactic_aux =
   | P_tac_generalize of p_ident
   | P_tac_have of p_ident * p_term
   | P_tac_induction
+  | P_tac_napply of int option * p_term
   | P_tac_orelse of p_tactic * p_tactic
   | P_tac_query of p_query
   | P_tac_refine of p_term
@@ -351,6 +352,7 @@ let tactic_keyword : p_tactic -> string option = fun {elt;_} ->
   | P_tac_generalize _ -> Some "generalize"
   | P_tac_have _ -> Some "have"
   | P_tac_induction -> Some "induction"
+  | P_tac_napply _ -> Some "napply"
   | P_tac_orelse _ -> Some "orelse"
   | P_tac_query q -> Some (query_keyword q)
   | P_tac_refine _ -> Some "refine"
@@ -570,6 +572,7 @@ let eq_p_tactic : p_tactic eq = fun {elt=t1;_} {elt=t2;_} ->
   | P_tac_refine t1, P_tac_refine t2 -> eq_p_term t1 t2
   | P_tac_have(i1,t1), P_tac_have(i2,t2) ->
       eq_p_ident i1 i2 && eq_p_term t1 t2
+  | P_tac_napply (n1,t1), P_tac_napply (n2,t2) -> n1 = n2 && eq_p_term t1 t2
   | P_tac_with_goal (l1,t1), P_tac_with_goal (l2,t2) ->
       eq_p_term l1 l2 && eq_p_term t1 t2
   | P_tac_assume xs1, P_tac_assume xs2 ->
@@ -785,6 +788,7 @@ let fold_idents : ('a -> p_qident -> 'a) -> 'a -> p_command list -> 'a =
     | P_tac_simpl _
     | P_tac_assumption
     | P_tac_admit
+    | P_tac_napply _
     | P_tac_refl
     | P_tac_sym
     | P_tac_why3 _

@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Binders in selector patterns passed to `rewrite`.
 - Builtins `arr` and `funExt` required to justify `rewrite` targeting enclosing bound variables.
 - CLI command `depend` to compute file dependencies.
+- Tactic `napply t` acts as `apply t` but inserts less meta-variables: the number of introduced meta-variables is the difference between the number of products in `t` and in the current goal.
+- The associated tactic `#napply n t` takes a string argument `n` which when empty behaves as `napply t`. Otherwise, `n` should contain the number of meta-variables to be inserted.
 
 ### Changed
 
