@@ -28,7 +28,7 @@ Lambdapi files that are in the directory and its sub-directories.
 To use in ``./file2.lp`` a symbol ``f`` declared in
 ``./subdir/file1.lp``, one simply needs to write in ``./file2.lp``:
 
-.. code:: lambdapi
+::
 
           require my_root_path.subdir.file1;
           // my_root_path.subdir.f is now available
@@ -40,4 +40,4 @@ Note that the root path of the package can be a hierarchical name like
 name spaces.
 
 For more details on the contents on ``lambdapi.pkg`` and the module
-system, see :ref:`<module>`.
+system, see :doc:`module`.

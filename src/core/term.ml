@@ -71,6 +71,9 @@ let base_name : var -> string = fun (_i,n) -> n
     variable [x]. *)
 let var_id : var -> int = fun (i,_) -> i
 
+(** [uniq_name x] returns a string uniquely identifying the variable [x]. *)
+let uniq_name : var -> string = fun (i,_) -> "v" ^ string_of_int i
+
 (** Sets and maps of variables. *)
 module Var = struct
   type t = var
@@ -942,8 +945,8 @@ type cp_pos = Pos.popt * term * term * subterm_pos * term
     definition. The typing environment [x1:A1,..,xn:An] is represented by the
     list [xn:An;..;x1:A1] in reverse order (last added variable comes
     first). *)
-type ctxt = (var * term * term option) list
-
+type 'a actxt = (var * 'a * term option) list
+type ctxt = term actxt
 let decl ppf (v,a,d) =
   out ppf "%a: %a" var v term a;
   match d with

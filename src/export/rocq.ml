@@ -17,12 +17,58 @@ open Common open Pos open Error
 open Parsing open Syntax
 open Stt
 
-(** Valid Rocq identifiers (excluding unicode characters and keywords). *)
+(** Valid Rocq identifiers. Rocq classifies Unicode code points with the
+    function [classify] of clib/unicode.ml, which is based on Unicode general
+    categories: an identifier must start with a letter (categories Lu, Ll,
+    Lt, Lo, Lm) or '_', and can then contain letters, '_', '\'', numbers (Nd,
+    Nl, No but superscripts) and non-spacing marks (Mn). The ranges below
+    have been computed from these tables but are restricted to the ASCII,
+    Latin, IPA, Greek, Cyrillic, phonetic, letter-like, number forms and
+    mathematical alphanumeric blocks. Hence, they cover most identifiers
+    used in practice but not all valid Rocq identifiers (e.g. polytonic
+    Greek or CJK). *)
 
-let is_valid_first_letter =
-  function 'a'..'z' | 'A'..'Z' | '_' -> true | _ -> false
-let is_valid_letter =
-  function 'a'..'z' | 'A'..'Z' | '_' | '0'..'9' | '\'' -> true | _ -> false
+(** Code points that can start an identifier. *)
+let first_ranges =
+  [ 0x41,0x5A; 0x5F,0x5F; 0x61,0x7A (* ASCII *)
+  ; 0xAA,0xAA; 0xB5,0xB5; 0xBA,0xBA; 0xC0,0xD6; 0xD8,0xF6
+  ; 0xF8,0x2C1 (* Latin-1, Latin extended, IPA *)
+  ; 0x370,0x374; 0x376,0x377; 0x37A,0x37D; 0x37F,0x37F; 0x386,0x386
+  ; 0x388,0x38A; 0x38C,0x38C; 0x38E,0x3A1; 0x3A3,0x3F5
+  ; 0x3F7,0x3FF (* Greek and Coptic *)
+  ; 0x400,0x481; 0x48A,0x52F (* Cyrillic *)
+  ; 0x1D00,0x1DBF (* phonetic extensions, e.g. ᵢ *)
+  ; 0x1E00,0x1EFF (* Latin extended additional *)
+  ; 0x2017,0x2017 (* double low line *)
+  ; 0x2071,0x2071; 0x207F,0x207F; 0x2090,0x209C (* subscript letters *)
+  ; 0x2102,0x2102; 0x2107,0x2107; 0x210A,0x2113; 0x2115,0x2115
+  ; 0x2119,0x211D; 0x2124,0x2124; 0x2126,0x2126; 0x2128,0x2128
+  ; 0x212A,0x212D; 0x212F,0x2139; 0x213C,0x213F; 0x2145,0x2149
+  ; 0x214E,0x214E (* letter-like symbols, e.g. ℕ *)
+  ; 0x2183,0x2184 (* number forms *)
+  ; 0x1D400,0x1D454; 0x1D456,0x1D49C; 0x1D49E,0x1D49F; 0x1D4A2,0x1D4A2
+  ; 0x1D4A5,0x1D4A6; 0x1D4A9,0x1D4AC; 0x1D4AE,0x1D4B9; 0x1D4BB,0x1D4BB
+  ; 0x1D4BD,0x1D4C3; 0x1D4C5,0x1D505; 0x1D507,0x1D50A; 0x1D50D,0x1D514
+  ; 0x1D516,0x1D51C; 0x1D51E,0x1D539; 0x1D53B,0x1D53E; 0x1D540,0x1D544
+  ; 0x1D546,0x1D546; 0x1D54A,0x1D550; 0x1D552,0x1D6A5; 0x1D6A8,0x1D6C0
+  ; 0x1D6C2,0x1D6DA; 0x1D6DC,0x1D6FA; 0x1D6FC,0x1D714; 0x1D716,0x1D734
+  ; 0x1D736,0x1D74E; 0x1D750,0x1D76E; 0x1D770,0x1D788; 0x1D78A,0x1D7A8
+  ; 0x1D7AA,0x1D7C2; 0x1D7C4,0x1D7CB (* mathematical alphanumeric *) ]
+
+(** Code points that can occur in an identifier but not at the beginning. *)
+let rest_ranges =
+  [ 0x27,0x27; 0x30,0x39 (* ASCII *)
+  ; 0xBC,0xBE (* fractions *)
+  ; 0x300,0x36F (* combining diacritical marks *)
+  ; 0x483,0x487 (* Cyrillic combining marks *)
+  ; 0x2080,0x2089 (* subscript digits *)
+  ; 0x2150,0x2182; 0x2185,0x2189 (* number forms *)
+  ; 0x1D7CE,0x1D7FF (* mathematical digits *) ]
+
+let in_ranges l c = List.exists (fun (a,b) -> a <= c && c <= b) l
+let is_valid_first c = in_ranges first_ranges c
+let is_valid_rest c = is_valid_first c || in_ranges rest_ranges c
+
 let keywords =
   List.fold_left (fun acc s -> StrSet.add s acc) StrSet.empty
     (* https://rocq-prover.org/refman/language/core/basic.html *)
@@ -33,9 +79,21 @@ let keywords =
     ; "as"; "at"; "cofix"; "else"; "end"; "fix"; "for"; "forall"; "fun"
     ; "if"; "in"; "is"; "let"; "match"; "of"; "return"; "then"; "where"
     ; "with"; "by"; "exists"; "exists2"; "using"]
-let is_valid_rocq_id s =
-  s <> "" && is_valid_first_letter s.[0] && String.for_all is_valid_letter s
-  && not (StrSet.mem s keywords)
+
+(** [is_valid s] tells whether [s] is a valid (non-qualified) Rocq
+    identifier, assuming that [s] is UTF-8 encoded. *)
+let is_valid s =
+  let n = String.length s in
+  (* [check p i] checks that the code points of [s] from byte [i] satisfy
+     [p] for the first one and [is_valid_rest] for the others. *)
+  let rec check p i =
+    i >= n ||
+    let d = String.get_utf_8_uchar s i in
+    Uchar.utf_decode_is_valid d
+    && p (Uchar.to_int (Uchar.utf_decode_uchar d))
+    && check is_valid_rest (i + Uchar.utf_decode_length d)
+  in
+  n > 0 && check is_valid_first 0 && not (StrSet.mem s keywords)
 
 (** Translation of terms. *)
 
@@ -152,12 +210,33 @@ and typopt ctx oc t = Option.iter (prefix " : " (term ctx) oc) t
 (** Translation of commands. *)
 
 let check_name pos s =
-  if not (StrMap.mem s !rmap) && not (is_valid_rocq_id s) then
+  if not (StrMap.mem s !rmap) && not (is_valid s) then
     fatal pos "invalid Rocq identifier: %s" s
 
 let check_ident id = check_name id.pos id.elt
 
 let check_path p = List.iter (check_name p.pos) p.elt
+
+let pqid_of_pid {elt; pos} = {elt=([],elt); pos}
+
+let add_modifier oc name (md : p_modifier) =
+  let prefix = match md.elt with
+  | P_opaque -> Some "Opaque "
+  | P_typeclass -> Some "Existing Class "
+  | P_instance -> Some "Existing Instance "
+  | _ -> None
+  in
+  let with_prefix prefix =
+    string oc prefix; raw_qident oc name; string oc ".\n"
+  in
+  Option.iter with_prefix prefix
+
+let get_instance l prefix =
+  let res = List.filter (fun {elt;_} -> elt <> P_instance) l in
+  let is_instance = res <> l in
+  let prefix = if is_instance then "Instance " else prefix in
+  let suffix = if is_instance then ".\nAdmitted.\n" else ".\n" in
+  (res, prefix, suffix)
 
 let command oc {elt; pos} =
   begin match elt with
@@ -186,31 +265,43 @@ let command oc {elt; pos} =
       begin
         check_ident p_sym_nam;
         let p_sym_arg = add_class_param p_sym_arg in
-        match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
-        | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
-          (* If they have a type, opaque or private defined symbols are
-             translated as Lemma's so that their definition is loaded in
-             memory only when it is necessary. *)
-          string oc "Lemma "; ident oc p_sym_nam;
-          let ctx = params_list StrSet.empty oc p_sym_arg in
-          string oc " : "; term ctx oc a; string oc ".\nProof. exact (";
-          term ctx oc t; string oc "). Qed.\n"
-        | true, Some t, _, _ ->
-          string oc "Definition "; ident oc p_sym_nam;
-          let ctx = params_list StrSet.empty oc p_sym_arg in
-          typopt ctx oc p_sym_typ; string oc " := "; term ctx oc t;
-          if List.exists is_opaq p_sym_mod then
-            (string oc ".\nOpaque "; ident oc p_sym_nam);
-          string oc ".\n"
-        | false, _, [], Some t ->
-          string oc "Axiom "; ident oc p_sym_nam; string oc " : ";
-          term StrSet.empty oc t; string oc ".\n"
-        | false, _, _, Some t ->
-          string oc "Axiom "; ident oc p_sym_nam; string oc " : forall";
-          let ctx = params_list StrSet.empty oc p_sym_arg in
-          string oc ", "; term ctx oc t; string oc ".\n"
-        | _ -> wrn pos "Command not translated."
+        let modifiers = match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
+          | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
+            (* If they have a type, opaque or private defined symbols are
+               translated as Lemma's so that their definition is loaded in
+               memory only when it is necessary. *)
+            let mods_left = List.filter (fun m -> not (is_lem m)) p_sym_mod in
+            let res,prefix,_ = get_instance mods_left "Lemma " in
+            string oc prefix; ident oc p_sym_nam;
+            let ctx = params_list StrSet.empty oc p_sym_arg in
+            string oc " : "; term ctx oc a; string oc ".\nProof. exact (";
+            term ctx oc t; string oc "). Qed.\n";
+            res
+          | true, Some t, _, _ ->
+            let res,prefix,_ = if Option.is_none p_sym_typ
+              then (p_sym_mod,"Definition ","")
+              else get_instance p_sym_mod "Definition " in
+            string oc prefix; ident oc p_sym_nam;
+            let ctx = params_list StrSet.empty oc p_sym_arg in
+            typopt ctx oc p_sym_typ; string oc " := "; term ctx oc t;
+            string oc ".\n"; res
+          | false, _, [], Some t ->
+            let res,prefix,suffix = get_instance p_sym_mod "Axiom " in
+            string oc prefix; ident oc p_sym_nam; string oc " : ";
+            term StrSet.empty oc t; string oc suffix;
+            res
+          | false, _, _, Some t ->
+            let res,prefix,suffix = get_instance p_sym_mod "Axiom " in
+            string oc prefix; ident oc p_sym_nam; string oc " : forall";
+            let ctx = params_list StrSet.empty oc p_sym_arg in
+            string oc ", "; term ctx oc t; string oc suffix;
+            res
+          | _ -> wrn pos "Command not translated."; []
+        in List.iter (add_modifier oc (pqid_of_pid p_sym_nam)) modifiers
       end
+  | P_cmd_opaque qid -> add_modifier oc qid {elt=P_opaque;pos}
+  | P_cmd_typeclass qid -> add_modifier oc qid {elt=P_typeclass;pos}
+  | P_cmd_instance qid -> add_modifier oc qid {elt=P_instance;pos}
   | _ -> wrn pos "Command not translated."
   end
 
@@ -220,7 +311,7 @@ let invalid_names = ref StrSet.empty
 
 let add_invalid_name n = invalid_names := StrSet.add n !invalid_names
 
-let check_name s = if not (is_valid_rocq_id s) then add_invalid_name s
+let check_name s = if not (is_valid s) then add_invalid_name s
 
 let check_path p = List.iter check_name p.elt
 
@@ -231,7 +322,7 @@ let check_names {elt;_} =
   | P_symbol{p_sym_nam={elt=n;_};_}
     when not (is_mapped n)
       && not (StrMap.mem n !rmap)
-      && not (is_valid_rocq_id n) -> add_invalid_name n
+      && not (is_valid n) -> add_invalid_name n
   | _ -> ()
 
 (** Main function. *)
