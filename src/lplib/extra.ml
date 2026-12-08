@@ -86,11 +86,11 @@ let files : (string -> bool) -> string -> string list = fun chk ->
         files acc dirs
   in fun d -> files [] [d]
 
-(** [iter_files f d] calls [f] on every name relative to [d] of a regular file
-    ending by ".lp" or ".dk" in [d] or in one of its sub-directories
-    recursively, except hidden sub-directories and excluded directories (see
-    below). [d] must be a directory. *)
-let iter_files : (string -> unit) -> string -> unit =
+(** [iter_lp_dk_files f d] calls [f] on every name relative to [d] of a
+    regular file ending by ".lp" or ".dk" in [d] or in one of its
+    sub-directories recursively, except hidden sub-directories and excluded
+    directories (see below). [d] must be a directory. *)
+let iter_lp_dk_files : (string -> unit) -> string -> unit =
   let excluded_dirs = ["_build";"_opam"] in fun f ->
   let rec handle_dir d = Array.iter (handle_file d) (Sys.readdir d)
   and handle_file d n =

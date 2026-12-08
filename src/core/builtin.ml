@@ -53,11 +53,10 @@ let no_check _ _ _ = ()
 (** Hash-table used to record checking functions for builtins. *)
 let htbl : (string, check) Hashtbl.t = Hashtbl.create 17
 
-(** [check name] returns the registered check function for [name]. *)
-let check (name:string): check =
-  try Hashtbl.find htbl name
-  with Not_found ->
-    fatal_msg "Bug: undeclared builtin \"%s\".@." name; assert false
+(** [get_check name] returns [Some check] where [check] is the registered
+    check function for [name] if there is one, and [None] otherwise. *)
+let get_check (name:string): check option =
+  try Some (Hashtbl.find htbl name) with Not_found -> None
 
 (** [register name check] registers the checking function [check], for the
    builtin symbols named [name]. When the check is run, [check] receives as
@@ -67,7 +66,7 @@ let check (name:string): check =
    which a check has already been registered. *)
 let register (name:string) (check:check): unit =
   if Hashtbl.mem htbl name then
-    (fatal_msg "Bug: builtin \"%s\" already declared.@." name; assert false)
+    (fatal_msg {|Bug: builtin "%s" already registered.@.|} name; assert false)
   else Hashtbl.add htbl name check
 
 (** [register_expected_type name build pp] registers a checking function that
@@ -133,7 +132,7 @@ let register_typ s f =
   register_expected_type (Eval.eq_modulo []) Print.term
     s (fun ss pos -> f (mk_config ss pos))
 
-(* Prop and P builtins. *)
+(* Prop and Prf builtins. *)
 let prop = builtin "Prop"
 let prf = builtin "Prf"
 
@@ -211,29 +210,31 @@ let _ =
 let tac = builtin "Tactic"
 let lvl = builtin "Level"
 let univ = app (builtin "Univ")
-let eps l u = app (app (builtin "Type") l) u
+let eta l u = app (app (builtin "Type") l) u
 
 let _ =
   register_typ "Level" typ;
   register_typ "Univ" (arr lvl typ);
   register_typ "Type" (prod lvl (fun l -> arr (univ (var l)) typ));
   register_typ "Tactic" typ;
+  (* Π l:L, Π a:U l, η l a → T *)
   let t1 =
     prod lvl (fun l ->
         prod (univ (var l)) (fun a ->
-            arr (eps (var l) (var a)) tac))
+            arr (eta (var l) (var a)) tac))
   in
+  (* Π l:L, Π a:U l, (η l a → T) → T *)
   let t2 =
     prod lvl (fun l ->
         prod (univ (var l)) (fun a ->
-            arr (arr (eps (var l) (var a)) tac) tac))
+            arr (arr (eta (var l) (var a)) tac) tac))
   in
   register_typ "admit" tac;
   register_typ "all_hyps" (arr t1 tac);
   register_typ "apply" t1;
   register_typ "assume" (arr str t2);
   register_typ "assumption" tac;
-  register_typ "change" t1;
+  register_typ "change" (prod lvl (fun l -> arr (univ (var l)) tac));
   register_typ "compose" (arr tac (arr tac tac));
   register_typ "fail" tac;
   register_typ "first_hyp" (arr t1 tac);
@@ -254,6 +255,20 @@ let _ =
   register_typ "solve" tac;
   register_typ "symmetry" tac;
   register_typ "try" (arr tac tac);
-  register_typ "why3" tac
-
+  register_typ "why3" tac;
+  register_typ "with_goal"
+    (prod lvl (fun l -> arr (arr (univ (var l)) tac) tac))
 end
+
+(* Builds the term [t1 = Π l:L, Π a:U l, eta l a → T]. *)
+let typ_tac_hyp level univ eta tac =
+  let l = new_var "l" in
+  let a = new_var "a" in
+  let u l = mk_Appl (univ, l) in
+  let eta l u = mk_Appl(mk_Appl(eta,l),u) in
+  mk_Prod
+    (level,
+     bind_var l
+       (mk_Prod
+          (u (mk_Vari l),
+           bind_var a (mk_Arro (eta (mk_Vari l) (mk_Vari a), tac)))))

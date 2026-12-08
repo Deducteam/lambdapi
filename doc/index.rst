@@ -26,6 +26,7 @@ Examples of developments made with Lambdapi:
 
   - `Some logic definitions <https://github.com/Deducteam/lambdapi-logics>`__
   - `Library on natural numbers, integers and polymorphic lists <https://github.com/Deducteam/lambdapi-stdlib>`__
+  - `Port of Isabelle/ZF (Zermelo-Fraenkel set theory with choice) <https://github.com/ciaran-matthew-dunne/lambdapi-zf>`__
   - `Example of inductive-recursive type definition <https://github.com/Deducteam/lambdapi/blob/master/tests/OK/indrec.lp>`__
   - `Example of inductive-inductive type definition <https://github.com/Deducteam/lambdapi/blob/master/tests/OK/indind.lp>`__
   - `Test files <https://github.com/Deducteam/lambdapi/tree/master/tests/OK>`__
