@@ -38,8 +38,8 @@ let simplify_line: constraint_line -> constraint_line =
 (** Detects a mathematical contradiction: 0 * x + b <= 0 where b > 0 *)
 let detect_contradiction: constraint_line -> (int * int) list option =
   fun line ->
-  let all_zero = Array.for_all ((=) 0) line.coeffs in
-  if all_zero && line.const > 0 then Some line.history else None
+  if line.const > 0 && Array.for_all ((=) 0) line.coeffs
+  then Some line.history else None
 
 (** Combines an upper bound and a lower bound constraint to eliminate
     the variable at index 0 *)
@@ -47,10 +47,8 @@ let combine: constraint_line -> constraint_line -> constraint_line =
   fun line_inf line_sup ->
   if Array.length line_inf.coeffs = 0 || Array.length line_sup.coeffs = 0 then
     failwith "Dimension error: empty coefficient array";
-  let c_inf = line_inf.coeffs.(0) in
-  let c_sup = line_sup.coeffs.(0) in
-  let w_inf = - c_sup in
-  let w_sup = c_inf in
+  let c_inf = line_inf.coeffs.(0) and c_sup = line_sup.coeffs.(0) in
+  let w_inf = - c_sup and w_sup = c_inf in
   let n = Array.length line_inf.coeffs in
   let new_coeffs = Array.init (n - 1) (fun i ->
       w_inf * line_inf.coeffs.(i + 1) + w_sup * line_sup.coeffs.(i + 1)
@@ -69,17 +67,13 @@ let eliminate_one_variable: constraint_line list -> constraint_line list =
       if Array.length line.coeffs = 0 then (p, n, line::z)
       else
         let c = line.coeffs.(0) in
-        let r = Array.sub line.coeffs 1 (Array.length line.coeffs - 1) in
         if c > 0 then (line::p, n, z)
         else if c < 0 then (p, line::n, z)
-        else ({ line with coeffs = r }::p, n, { line with coeffs = r }::z)
+        else
+          let r = Array.sub line.coeffs 1 (Array.length line.coeffs - 1) in
+          (p, n, { line with coeffs = r } :: z)
     ) ([], [], []) constraints in
-  if pos = [] || neg = [] then
-    let strip_first l =
-      if Array.length l.coeffs = 0 then l
-      else { l with coeffs = Array.sub l.coeffs 1 (Array.length l.coeffs-1) }
-    in
-    List.map strip_first zero
+  if pos = [] || neg = [] then zero
   else
     let combined =
       List.fold_left (fun acc l_inf ->
@@ -105,8 +99,9 @@ let rec find_certificate: constraint_line list -> (int * int) list option =
   | None ->
     let has_variables = List.exists (fun l -> Array.length l.coeffs <> 0)
         constraints in
-    if not has_variables then None
-    else find_certificate (eliminate_one_variable constraints)
+    if has_variables then
+      find_certificate (eliminate_one_variable constraints)
+    else None
 
 (** Solves a system of inequalities Ax + b <= 0. Returns an array of weights
     if unsatisfiable, or None *)

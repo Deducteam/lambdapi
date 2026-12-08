@@ -9,3 +9,13 @@ begin
   rewrite .[l in l ≤ _] tests.OK.ZAbs.⇓⇑;
   refine (λ x:π ⊥,x);
 end;
+
+symbol test_zero_coeff (x y z: ℤ):
+  π (x ≤ 5) → π (y ≤ z) → π (z ≤ 0) → π (1 ≤ y) → π ⊥ ≔
+begin
+  assume x y z h1 h2 h3 h4;
+  lia_find;
+  change (π (_ ⇒ ⊥));
+  rewrite .[l in l ≤ _] tests.OK.ZAbs.⇓⇑;
+  refine (λ x:π ⊥,x);
+end;
