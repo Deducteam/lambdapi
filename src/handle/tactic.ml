@@ -192,12 +192,8 @@ let tac_lia_find : popt -> Sig_state.t -> proof_state -> goal_typ ->
   Abstract.lia_init ss pos;
   let lh = List.filter_map Abstract.get_arith goal_hyps in
   let ctrs = Abstract.mk_ctrs lh in
-  if Logger.log_enabled () then
-    log "Lia find: %a" Solver.PRT.ctl
-      (List.map (fun (_,_,_,(k,c)) -> (k,c)) ctrs);
-  let cert = Solver.solve_system
-               (List.map (fun (_,_,_,(k,c)) -> (k,c)) ctrs) in
-  let cert = match cert with
+  if Logger.log_enabled () then log "Lia find: %a" Solver.PRT.ctl ctrs;
+  let cert = match Solver.solve_system ctrs with
     | None -> fatal pos "lia failed - no coeffs"
     | Some c -> c in
   if Logger.log_enabled () then
@@ -206,16 +202,17 @@ let tac_lia_find : popt -> Sig_state.t -> proof_state -> goal_typ ->
                    (Pos.make None (P_NLit([], string_of_int k))) in
   let prf = mk_Symb (Builtin.get ss pos [] "Prf") in
   let scaled = List.filteri_map
-                 (fun i (h,l,r,_) ->
+                 (fun i (p,_) ->
                    let k = cert.(i) in
                    if k = 0 then None
-                   else Some (Abstract.scale (as_int k) l r h)) ctrs in
-  let lrl =
+                   else Some (Abstract.scale (as_int k) p)) ctrs in
+  let contra_le_proof =
     match scaled with
       [] -> fatal pos "lia failed with no hyps"
     | [h] -> h
     | h::t -> List.fold_left Abstract.le_add2 h t in
-  let left,right,lemma = Abstract.le_sub lrl in
+  let {Abstract.le_prf=lemma;le_left=left;le_right=right} =
+    Abstract.le_sub contra_le_proof in
   let h = new_var "_h" in
   let xp = Abstract.mk_le left right in
   let pb = new_problem() in

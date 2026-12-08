@@ -8,18 +8,15 @@ type constraint_line = {
 
 (** [gcd n m] Computes the greatest common divisor of [n] and [m]
     using Euclid's algorithm *)
-let gcd: int -> int -> int =
-  fun a b ->
-  let rec loop x y = if y = 0 then abs x else loop y (x mod y) in
-  loop a b
+let rec gcd: int -> int -> int =
+  fun a b -> if b = 0 then abs a else gcd b (a mod b)
 
 (** Computes the global GCD of an array of coefficients and a constant term.
     If the array is empty, returns 1.
  *)
 let gcd_array: int array -> int -> int =
   fun arr const ->
-  let g = Array.fold_left gcd 0 arr in
-  if Array.length arr = 0 then 1 else gcd g const
+  if Array.length arr = 0 then 1 else Array.fold_left gcd const arr
 
 (** Simplifies a constraint line by dividing all its numbers by
     their global GCD *)
@@ -41,7 +38,7 @@ let simplify_line: constraint_line -> constraint_line =
 (** Detects a mathematical contradiction: 0 * x + b <= 0 where b > 0 *)
 let detect_contradiction: constraint_line -> (int * int) list option =
   fun line ->
-  let all_zero = Array.for_all (fun c -> c = 0) line.coeffs in
+  let all_zero = Array.for_all ((=) 0) line.coeffs in
   if all_zero && line.const > 0 then Some line.history else None
 
 (** Combines an upper bound and a lower bound constraint to eliminate
@@ -113,10 +110,10 @@ let rec find_certificate: constraint_line list -> (int * int) list option =
 
 (** Solves a system of inequalities Ax + b <= 0. Returns an array of weights
     if unsatisfiable, or None *)
-let solve_system: (int array * int) list -> int array option =
+let solve_system: ('a * (int array * int)) list -> int array option =
   fun raw_constraints ->
   let num_constraints = List.length raw_constraints in
-  let initial_constraints = List.mapi (fun idx (coeffs, const) ->
+  let initial_constraints = List.mapi (fun idx (_, (coeffs, const)) ->
       simplify_line { coeffs; const; history = [(1, idx)] }
     ) raw_constraints in
   match find_certificate initial_constraints with
@@ -144,10 +141,8 @@ module PRT = struct
   let cls = fun ppf v -> out ppf "[%a]" (List.pp cl "; ") v
 
   (* a constraint *)
-  let ct = fun ppf (k,c) ->
-    out ppf "[%a] + %d <= 0" (Array.pp Base.int ",") k c
+  let ct = fun ppf (_,kc) -> out ppf "%a" Abstract.PRT.ctr kc
 
   (* a list of constraints *)
-  let ctl = fun ppf lc ->
-    out ppf "%a" (List.pp ct "; ") lc
+  let ctl = fun ppf lc -> out ppf "%a" (List.pp ct "; ") lc
 end

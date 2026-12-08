@@ -82,7 +82,6 @@ symbol case_Comp [A] : Comp → τ A → τ A → τ A → τ A;
 rule case_Comp Eq $x _ _ ↪ $x
 with case_Comp Lt _ $x _ ↪ $x
 with case_Comp Gt _ _ $x ↪ $x;
-
 // opp thms
 
 opaque symbol isLt_opp c: π (isLt (opp c) = isGt c) ≔
