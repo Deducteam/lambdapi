@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Binders in selector patterns passed to `rewrite`.
 - Builtins `arr` and `funExt` required to justify `rewrite` targeting enclosing bound variables.
 - CLI command `depend` to compute file dependencies.
+- Tactic `#napply` takes as first argument the number of parameters to add.
 
 ### Changed
 
