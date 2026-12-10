@@ -53,11 +53,10 @@ let no_check _ _ _ = ()
 (** Hash-table used to record checking functions for builtins. *)
 let htbl : (string, check) Hashtbl.t = Hashtbl.create 17
 
-(** [check name] returns the registered check function for [name]. *)
-let check (name:string): check =
-  try Hashtbl.find htbl name
-  with Not_found ->
-    fatal_msg "Bug: undeclared builtin \"%s\".@." name; assert false
+(** [get_check name] returns [Some check] where [check] is the registered
+    check function for [name] if there is one, and [None] otherwise. *)
+let get_check (name:string): check option =
+  try Some (Hashtbl.find htbl name) with Not_found -> None
 
 (** [register name check] registers the checking function [check], for the
    builtin symbols named [name]. When the check is run, [check] receives as
@@ -67,7 +66,7 @@ let check (name:string): check =
    which a check has already been registered. *)
 let register (name:string) (check:check): unit =
   if Hashtbl.mem htbl name then
-    (fatal_msg "Bug: builtin \"%s\" already declared.@." name; assert false)
+    (fatal_msg {|Bug: builtin "%s" already registered.@.|} name; assert false)
   else Hashtbl.add htbl name check
 
 (** [register_expected_type name build pp] registers a checking function that
@@ -257,7 +256,7 @@ let _ =
   register_typ "apply" t1;
   register_typ "assume" (arr str t2);
   register_typ "assumption" tac;
-  register_typ "change" t1;
+  register_typ "change" (prod lvl (fun l -> arr (univ (var l)) tac));
   register_typ "compose" (arr tac (arr tac tac));
   register_typ "fail" tac;
   register_typ "first_hyp" (arr t1 tac);

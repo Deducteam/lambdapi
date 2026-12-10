@@ -22,7 +22,7 @@ builtin "assume" ≔ #assume;
 constant symbol #assumption : Tactic;
 builtin "assumption" ≔ #assumption;
 
-constant symbol #change: Π [l] [a:U l], η a → Tactic;
+constant symbol #change: Π [l], U l → Tactic;
 builtin "change" ≔ #change;
 
 constant symbol & : Tactic → Tactic → Tactic;
