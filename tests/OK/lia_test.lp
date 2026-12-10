@@ -1,5 +1,12 @@
 require open tests.OK.Z tests.OK.Prop tests.OK.Eq tests.OK.Univ tests.OK.String;
 require tests.OK.ZAbs tests.OK.lia;
+require open tests.OK.Tactic;
+
+symbol lhs: Prop → ℤ;
+rule lhs ($l ≤ _ ⇒ _) ↪ $l;
+
+symbol rhs: Prop → ℤ;
+rule rhs (_ ≤ $r ⇒ _) ↪ $r;
 
 // rationally satisfiable (x = 1/2), refuted by rounding
 symbol parity (x: ℤ): π (1 ≤ 2 * x) → π (2 * x ≤ 1) → π ⊥ ≔
