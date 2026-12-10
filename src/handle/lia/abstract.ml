@@ -1,6 +1,10 @@
+(** Proof reconstruction for the lia tactic with equalities
+    (see [Solver_optim2]). *)
+
 open Core open Term
 open Common
-open Lplib open Base
+open Lplib
+open Solver
 
 type linear_constraint = int array * int
 type le_proof = {
@@ -10,12 +14,13 @@ type le_proof = {
 }
 
 let dummy_sym =
-  create_sym [] Privat (AC true) Eager false (Pos.none "+") None mk_Kind []
+  create_sym [] Privat (AC true) Eager false (Pos.none "@@") None mk_Kind []
 
 let dummy_trm = mk_Symb dummy_sym
 
 let trm_top_i = ref dummy_trm
-let zint = ref dummy_sym
+let zint_typ = ref dummy_sym
+let zint_set = ref dummy_sym
 let trm_0 = ref dummy_trm
 let trm_1 = ref dummy_trm
 let sym_le, trm_le = ref dummy_sym, ref dummy_trm
@@ -32,6 +37,18 @@ let trm_gt2le = ref dummy_trm
 let trm_le_scale = ref dummy_trm
 let trm_le_add2 = ref dummy_trm
 let trm_le_sub = ref dummy_trm
+let trm_eq2le = ref dummy_trm
+let trm_eq2ge = ref dummy_trm
+let sym_eq = ref dummy_sym
+let trm_nle = ref dummy_trm
+let trm_nlt = ref dummy_trm
+let trm_nge = ref dummy_trm
+let trm_ngt = ref dummy_trm
+let sym_not = ref None
+let sym_imp = ref None
+let sym_bot = ref None
+let trm_le_norm = ref dummy_trm
+let trm_le_round = ref dummy_trm
 
 module EMAP = Hashtbl.Make(
   struct
@@ -44,15 +61,31 @@ let map = EMAP.create 100
 let rmap = Hashtbl.create 100
 let vnum = ref 0
 
-(** registers arithmetic lemmas used to build the contradictory hypothesis *)
+(* arithmetic lemmas used to build the contradictory hypothesis *)
+
+(** [register name] registers the builtin [name] unless it is already
+    registered *)
+let register: string -> unit =
+  fun name ->
+  if not (Hashtbl.mem Builtin.htbl name) then
+    Builtin.register name Builtin.no_check
+
 let _ =
-  let no_check _ _ _ = () in
-  Builtin.register "zlt2le" no_check;  (* x < y -> x+1 <= y *)
-  Builtin.register "zge2le" no_check;  (* x >= y -> y <= x *)
-  Builtin.register "zgt2le" no_check;  (* x > y -> y+1 <= x *)
-  Builtin.register "zle_scale" no_check; (* x <= y -> k*x <= k*y *)
-  Builtin.register "zle_add2" no_check;  (* x1<=y1->x2<=y2 -> x1+x2<=y1+y2 *)
-  Builtin.register "zle_sub" no_check  (* x<=y->x-y<=0 *)
+  register "zlt2le";  (* x < y -> x+1 <= y *)
+  register "zge2le";  (* x >= y -> y <= x *)
+  register "zgt2le";  (* x > y -> y+1 <= x *)
+  register "zle_scale"; (* x <= y -> k*x <= k*y *)
+  register "zle_add2";  (* x1<=y1->x2<=y2 -> x1+x2<=y1+y2 *)
+  register "zle_sub";   (* x<=y->x-y<=0 *)
+  register "zle_norm";  (* e <= 0 -> ⇓(⇑ e) <= 0 *)
+  register "zle_round"; (* 0<k -> 0<r -> ⇓(⇑(r + k*a)) <= 0 -> a+1 <= 0 *)
+  register "zeq2le"; (* x = y -> x <= y *)
+  register "zeq2ge"; (* x = y -> y <= x *)
+  register "zint_set"; (* code of ℤ in Set *)
+  register "znle"; (* ¬ (x ≤ y) -> y + 1 ≤ x *)
+  register "znlt"; (* ¬ (x < y) -> y ≤ x *)
+  register "znge"; (* ¬ (x ≥ y) -> x + 1 ≤ y *)
+  register "zngt"  (* ¬ (x > y) -> x ≤ y *)
 
 (** [lia_init ss pos] initializes hash-tables and global symbols *)
 let lia_init: Sig_state.t -> Pos.popt -> unit =
@@ -60,7 +93,8 @@ let lia_init: Sig_state.t -> Pos.popt -> unit =
   EMAP.clear map;
   Hashtbl.clear rmap;
   vnum := 0;
-  zint := Builtin.get ss pos [] "zint";
+  zint_typ := Builtin.get ss pos [] "zint";
+  zint_set := Builtin.get ss pos [] "zint_set";
   trm_0 := mk_Symb (Builtin.get ss pos [] "z0");
   trm_1 := mk_Symb (Builtin.get ss pos [] "z1");
   sym_le := Builtin.get ss pos [] "zle"; trm_le := mk_Symb !sym_le;
@@ -77,7 +111,19 @@ let lia_init: Sig_state.t -> Pos.popt -> unit =
   trm_le_scale := Term.mk_Symb (Builtin.get ss pos [] "zle_scale");
   trm_le_add2 := Term.mk_Symb (Builtin.get ss pos [] "zle_add2");
   trm_le_sub := Term.mk_Symb (Builtin.get ss pos [] "zle_sub");
-  trm_top_i := Term.mk_Symb (Builtin.get ss pos [] "⊤ᵢ")
+  trm_top_i := Term.mk_Symb (Builtin.get ss pos [] "⊤ᵢ");
+  trm_le_norm := mk_Symb (Builtin.get ss pos [] "zle_norm");
+  trm_le_round := mk_Symb (Builtin.get ss pos [] "zle_round");
+  trm_eq2le := mk_Symb (Builtin.get ss pos [] "zeq2le");
+  trm_eq2ge := mk_Symb (Builtin.get ss pos [] "zeq2ge");
+  trm_nle := mk_Symb (Builtin.get ss pos [] "znle");
+  trm_nlt := mk_Symb (Builtin.get ss pos [] "znlt");
+  trm_nge := mk_Symb (Builtin.get ss pos [] "znge");
+  trm_ngt := mk_Symb (Builtin.get ss pos [] "zngt");
+  sym_eq := Builtin.get ss pos [] "eq";
+  (* optional symbols *)
+  let find s = Extra.StrMap.find_opt s ss.Sig_state.builtins in
+  sym_not := find "not"; sym_imp := find "imp"; sym_bot := find "bot"
 
 (** term building functions *)
 (* do not make eta-reduction *)
@@ -87,6 +133,7 @@ let mk_sub x y = binop !trm_sub x y
 let mk_mul x y = binop !trm_mul x y
 let mk_le x y = binop !trm_le x y
 let mk_incr x = binop !trm_add x !trm_1
+let mk_opp x = mk_Appl (!trm_opp, x)
 
 (** [get_var e] returns the variable number associated to expression [e] *)
 let get_var e =
@@ -195,11 +242,11 @@ let le_sub: le_proof -> le_proof =
   fun {le_left=x;le_right=y;le_prf=h} ->
   {le_prf=apply3 !trm_le_sub x y h;le_left=mk_sub x y;le_right= !trm_0}
 
-(** [get_arith (_,(h,e,_))] where [h:e] returns [Some (l,r,h',abs)]
+(** [get_arith_ineq (_,(h,e,_))] where [h:e] returns [Some (l,r,h',abs)]
     where [e <=> l <= r] and [h':π(l<=r)] and [abs] is the abstraction of [e]
     or [None] if the hypothesis is not a supported arithmetic constraint
 *)
-let get_arith: ('a * (var*term*'b)) -> (le_proof*exp) option =
+let get_arith_ineq: ('a * (var*term*'b)) -> (le_proof*exp) option =
   fun (_, (h,p,_)) ->
   let h = mk_Vari h in
   match unfold p with
@@ -216,25 +263,136 @@ let get_arith: ('a * (var*term*'b)) -> (le_proof*exp) option =
           abst_sub (abst_exp (mk_incr r)) (abst_exp l))
   | _ -> None
 
-(** pretty-printing functions *)
-module PRT = struct
-  (* abstract monoms *)
-  let elem = fun ppf (n,v) ->
-    if v=0 then out ppf "%d" n
-    else if n=0 then out ppf "0"
-    else out ppf "%d * %d:[%a]" n v Print.term (Hashtbl.find rmap v)
+(** [mk_lin as_int nvars cs q] builds the term [cs.x + q] where [cs] holds
+    the coefficients of the last [Array.length cs] of the [nvars]
+    abstract variables. [as_int n] builds the literal [n >= 0]. *)
+let mk_lin: (int -> term) -> int -> int array -> int -> term =
+  fun as_int nvars cs q ->
+  let mk_int n = if n < 0 then mk_opp (as_int (- n)) else as_int n in
+  let offset = nvars - Array.length cs in
+  let acc = ref (mk_int q) in
+  for i = Array.length cs - 1 downto 0 do
+    let c = cs.(i) in
+    if c <> 0 then
+      let x = Hashtbl.find rmap (offset + i + 1) in
+      let m = if c < 0 then mk_opp (mk_mul (as_int (- c)) x)
+        else mk_mul (as_int c) x in
+      acc := mk_add m !acc
+  done;
+  !acc
 
-  (* abstracted expression *)
-  let exp = fun ppf l -> List.pp elem "+" ppf l
+(** arithmetic hypothesis *)
+type hyp =
+  | Ineq of le_proof * exp
+  | Eq of (le_proof * exp) * (le_proof * exp)
+  (** the two inequalities [l <= r] and [r <= l] of [l = r] *)
 
-  (* le_proof *)
-  let le_proof = fun ppf {le_prf=h;le_left=l;le_right=r} ->
-    out ppf "%a: %a <= %a" Print.term h Print.term l Print.term r
+(** [is_sym r t] tells if [t] is the symbol in the option [r] *)
+let is_sym: sym option ref -> term -> bool =
+  fun r t ->
+  match !r, unfold t with Some s, Symb s' -> s == s' | _ -> false
 
-  (* constraint *)
-  let ctr = fun ppf (k,c) -> out ppf "%a + %d <= 0" (Array.pp elem "+")
-      (Array.mapi (fun i c -> (c,i+1)) k) c
+(** [get_neg p] returns [Some q] if [p] is [¬ q] or [q ⇒ ⊥] *)
+let get_neg: term -> term option =
+  fun p ->
+  match unfold p with
+  | Appl(n, q) when is_sym sym_not n -> Some q
+  | Appl(Appl(i, q), b) when is_sym sym_imp i && is_sym sym_bot b -> Some q
+  | _ -> None
 
-  (* constraint list *)
-  let ctrl = fun ppf l -> List.pp ctr ";" ppf l
-end
+(** [is_zint t] checks if [t] is the representation of ℤ in Set *)
+let is_zint: term -> bool =
+  fun a -> match unfold a with Symb s -> s == !zint_set | _ -> false
+
+(** [get_arith (_,(h,e,_))] where [h:e] returns the arithmetic hypothesis
+    corresponding to [e], or [None] if it is not supported *)
+let get_arith: ('a * (var*term*'b)) -> hyp option =
+  fun ((_, (h,p,_)) as hyp) ->
+  match get_arith_ineq hyp with
+  | Some (p, e) -> Some (Ineq (p, e))
+  | None ->
+    match unfold p with
+    | Appl(_, Appl(Appl(Appl(Symb s, a), l), r))
+      when s == !sym_eq && is_zint a ->
+      let h = mk_Vari h in
+      let el = abst_exp l and er = abst_exp r in
+      Some (Eq (({le_left=l; le_right=r;
+                  le_prf=apply3 !trm_eq2le l r h}, abst_sub el er),
+                ({le_left=r; le_right=l;
+                  le_prf=apply3 !trm_eq2ge l r h}, abst_sub er el)))
+    | Appl(_, q) ->
+      begin match Option.map unfold (get_neg q) with
+      | Some (Appl(Appl(Symb s, l), r)) ->
+        let h = mk_Vari h in
+        (* [mk lemma l' r'] for [h': l' <= r'] *)
+        let mk lem l' r' =
+          Some (Ineq ({le_left=l'; le_right=r'; le_prf=apply3 lem l r h},
+                      abst_sub (abst_exp l') (abst_exp r'))) in
+        if s == !sym_le then mk !trm_nle (mk_incr r) l
+        else if s == !sym_lt then mk !trm_nlt r l
+        else if s == !sym_ge then mk !trm_nge (mk_incr l) r
+        else if s == !sym_gt then mk !trm_ngt l r
+        else None
+      | _ -> None
+      end
+    | _ -> None
+
+module DMAP = Hashtbl.Make(struct
+    type t = deriv
+    let equal = (==)
+    let hash = Hashtbl.hash
+  end)
+
+(** [prove as_int hyps d] builds a proof of [e <= 0] following the
+    derivation [d]. [hyps.(i)] is the proof of the [i]th hypothesis. *)
+let prove: (int -> term) -> le_proof array -> deriv -> le_proof =
+  fun as_int hyps d ->
+  let memo = DMAP.create 17 in
+  let scale w p = if w = 1 then p else scale (as_int w) p in
+  let rec prove d =
+    match DMAP.find_opt memo d with
+    | Some p -> p
+    | None ->
+      let p =
+        match d with
+        | Hyp i -> le_sub hyps.(i)
+        | Comb (w1, d1, w2, d2) ->
+          le_sub (le_add2 (scale w1 (prove d1)) (scale w2 (prove d2)))
+        | Round (k, r, q, cs, d) ->
+          let {le_left=e; le_prf=h; _} = prove d in
+          let a = mk_lin as_int (Array.length cs) cs q in
+          let h = add_args !trm_le_norm [e; h] in
+          {le_prf = add_args !trm_le_round
+               [as_int k; as_int r; a; !trm_top_i; !trm_top_i; h];
+           le_left = mk_incr a; le_right = !trm_0}
+      in
+      DMAP.add memo d p; p
+  in
+  prove d
+
+(** [find_contradiction ss pos as_int hyps] returns a proof of [e <= 0]
+    where [e] normalizes to a positive constant, built from the arithmetic
+    hypotheses among [hyps]. *)
+let find_contradiction:
+  Sig_state.t -> Pos.popt -> (int -> term) -> ('a * (var*term*'b)) list
+  -> le_proof =
+  fun ss pos as_int hyps ->
+  lia_init ss pos;
+  let hs = List.filter_map get_arith hyps in
+  let nvars = !vnum in
+  (* abstract constraints, in reverse order *)
+  let proofs = ref [] and lines = ref [] and pairs = ref [] and n = ref 0 in
+  let add (p, e) =
+    proofs := p :: !proofs; lines := mk_ctr e nvars :: !lines;
+    incr n; !n - 1 in
+  List.iter (function
+      | Ineq (p, e) -> ignore (add (p, e))
+      | Eq (h1, h2) ->
+        let i = add h1 in let j = add h2 in pairs := (i, j) :: !pairs) hs;
+  let proofs = Array.of_list (List.rev !proofs) in
+  match Solver.solve_system nvars (List.rev !lines) !pairs with
+  | None -> Error.fatal pos "lia failed - no contradiction found"
+  | Some d ->
+    if Logger.log_enabled () then
+      Format.eprintf "lia derivation: %a@." Solver.PRT.deriv d;
+    prove as_int proofs d

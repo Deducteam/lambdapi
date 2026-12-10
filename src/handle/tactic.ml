@@ -189,33 +189,14 @@ let tac_induction : popt -> Sig_state.t -> proof_state -> goal_typ ->
 let tac_lia_find : popt -> Sig_state.t -> proof_state -> goal_typ ->
   goal list -> Env.env -> proof_state =
   fun pos ss ps ({goal_type;goal_hyps;_} as gt) gs env ->
-  Abstract.lia_init ss pos;
-  let lh = List.filter_map Abstract.get_arith goal_hyps in
-  let ctrs = Abstract.mk_ctrs lh in
-  if Logger.log_enabled () then log "Lia find: %a" Solver.PRT.ctl ctrs;
-  let cert = match Solver.solve_system ctrs with
-    | None -> fatal pos "lia failed - no coeffs"
-    | Some c -> c in
-  if Logger.log_enabled () then
-    log "lia find: %a" (Array.pp Base.int ",") cert;
   let as_int k = Scope.scope_term false ss env
                    (Pos.make None (P_NLit([], string_of_int k))) in
-  let prf = mk_Symb (Builtin.get ss pos [] "Prf") in
-  let scaled = List.filteri_map
-                 (fun i (p,_) ->
-                   let k = cert.(i) in
-                   if k = 0 then None
-                   else Some (Abstract.scale (as_int k) p)) ctrs in
-  let contra_le_proof =
-    match scaled with
-      [] -> fatal pos "lia failed with no hyps"
-    | [h] -> h
-    | h::t -> List.fold_left Abstract.le_add2 h t in
   let {Abstract.le_prf=lemma;le_left=left;le_right=right} =
-    Abstract.le_sub contra_le_proof in
+    Abstract.find_contradiction ss pos as_int goal_hyps in
   let h = new_var "_h" in
   let xp = Abstract.mk_le left right in
   let pb = new_problem() in
+  let prf = mk_Symb (Builtin.get ss pos [] "Prf") in
   let nt = mk_Arro(mk_Appl(prf, xp), goal_type) in
   let args = Env.to_prod env nt and n = List.length env in
   let ng = mk_Meta(LibMeta.fresh pb args n, Env.to_terms env) in
