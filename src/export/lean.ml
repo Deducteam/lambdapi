@@ -279,7 +279,7 @@ let command oc {elt; pos} =
               let params oc =
                 string oc " (a0";
                 for i=1 to n-1 do string oc " a"; int oc i done;
-                char oc ')';
+                string oc " : Type)";
                 for i=0 to n-1 do
                   string oc " [Nonempty a"; int oc i; char oc ']'
                 done
