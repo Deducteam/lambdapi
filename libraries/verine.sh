@@ -7,10 +7,8 @@ DIR="verine"
 
 # Cleaning command (clean and exit).
 if [[ "$#" -eq 1 && ("$1" = "clean" || "$1" = "fullclean") ]]; then
-  rm -rf ${DIR}
-  if [[ "$1" = "fullclean" ]]; then
-    rm -f verine.tar.gz
-  fi
+  if [[ -d ${DIR} ]]; then find ${DIR} -name '*.lpo' -delete; fi
+  if [[ "$1" = "fullclean" ]]; then rm -rf ${DIR}.tar.gz ${DIR}; fi
   exit 0
 fi
 

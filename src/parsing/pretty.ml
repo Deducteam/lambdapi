@@ -45,6 +45,7 @@ let _ = let open LpLexer in
     ; "inductive", INDUCTIVE
     ; "infix", INFIX
     ; "injective", INJECTIVE
+    ; "instance", INSTANCE
     ; "left", SIDE(Pratter.Left)
     ; "let", LET
     ; "off", SWITCH(false)
@@ -72,16 +73,14 @@ let _ = let open LpLexer in
     ; "symbol", SYMBOL
     ; "symmetry", SYMMETRY
     ; "type", TYPE_QUERY
+    ; "typeclass", TYPECLASS
     ; "TYPE", TYPE_TERM
     ; "unif_rule", UNIF_RULE
     ; "verbose", VERBOSE
     ; "why3", WHY3
     ; "with", WITH ]
 
-let raw_ident : string pp = fun ppf s ->
-  string ppf (if is_keyword s then Escape.escape s else s)
-
-let ident : p_ident pp = fun ppf {elt;_} -> raw_ident ppf elt
+let ident : p_ident pp = fun ppf {elt;_} -> string ppf elt
 
 let param_id : p_ident option pp = fun ppf idopt ->
   match idopt with
@@ -90,13 +89,11 @@ let param_id : p_ident option pp = fun ppf idopt ->
 
 let param_ids : p_ident option list pp = List.pp param_id " "
 
-let raw_path : Path.t pp = List.pp raw_ident "."
-
-let path : p_path pp = fun ppf {elt;_} -> raw_path ppf elt
+let path : p_path pp = fun ppf {elt;_} -> Path.pp ppf elt
 
 let qident : p_qident pp = fun ppf {elt=(mp,s);_} ->
-  if mp = [] || mp = Sign.Ghost.path then raw_ident ppf s
-  else out ppf "%a.%a" raw_path mp raw_ident s
+  if mp = [] || mp = Sign.Ghost.path then string ppf s
+  else out ppf "%a.%a" Path.pp mp string s
 
 (* ends with a space *)
 let modifier : p_modifier pp = fun ppf {elt; _} ->
@@ -104,7 +101,9 @@ let modifier : p_modifier pp = fun ppf {elt; _} ->
   | P_expo(e)   -> Print.expo ppf e
   | P_mstrat(s) -> Print.match_strat ppf s
   | P_prop(p)   -> Print.prop ppf p
-  | P_opaq      -> out ppf "opaque "
+  | P_opaque      -> out ppf "opaque "
+  | P_typeclass -> out ppf "typeclass "
+  | P_instance -> out ppf "instance "
 
 (* ends with a space if the list is not empty *)
 let modifiers : p_modifier list pp = List.pp modifier ""
@@ -128,7 +127,7 @@ let rec term : bool -> p_term pp = fun ec ppf t ->
   | P_Patt(idopt,ts) ->
     out ppf "$%a%a" param_id idopt (env ec) ts
   | P_NLit([],i) -> out ppf "%s" i
-  | P_NLit(p,i) -> out ppf "%a.%s" raw_path p i
+  | P_NLit(p,i) -> out ppf "%a.%s" Path.pp p i
   | P_SLit s -> string ppf s
   | P_Wrap t -> out ppf "(@[<hv2>%a@])" (term ec) t
   | P_Expl t -> out ppf "[@[<hv2>%a@]]" (term ec) t
@@ -358,6 +357,7 @@ let rec tactic : p_tactic pp = fun ppf { elt;  _ } ->
   | P_tac_why3 p ->
       let prover ppf s = out ppf " \"%s\"" s in
       out ppf "why3%a" (Option.pp prover) p
+  | P_tac_with_goal (l,t) -> out ppf "with_goal %a %a" term l term t
 
 let rec subproof : p_subproof pp = fun ppf sp ->
   out ppf "{@[<hv2>@ %a@ @]}" proofsteps sp
@@ -418,7 +418,9 @@ let command : p_command pp = fun ppf { elt; _ } ->
     end
   | P_unif_rule ur -> out ppf "unif_rule %a" unif_rule ur
   | P_coercion c -> out ppf "%a" (rule "coerce_rule") c
-  | P_opaque qid -> out ppf "opaque %a" qident qid
+  | P_cmd_opaque qid -> out ppf "opaque %a" qident qid
+  | P_cmd_typeclass qid -> out ppf "typeclass %a" qident qid
+  | P_cmd_instance qid -> out ppf "instance %a" qident qid
   end;
   out ppf ";"
 

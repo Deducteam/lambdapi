@@ -43,7 +43,7 @@ exclude escape_path require_nondkmident 262_pair_ex_2 require_symbol
 # use builtin strings
 exclude Tactic
 # requires Tactic
-exclude 1374 assume first_hyp all_hyps 1493 rewrite_under_binder_no_capture
+exclude 1374 assume first_hyp all_hyps with_goal 1493 rewrite_under_binder_no_capture 1620
 
 cd $dir
 cat > Makefile <<'__END__'
@@ -67,7 +67,7 @@ include dko.mk
 
 dko.mk: $(LP:%.lp=%.dk)
 	@echo generate $@ ...
-	@dk dep -q $^ > $@
+	@dk dep -q $^ > $@ || (rm -f $@; exit 1)
 __END__
 
 TIMEFORMAT="%Es"

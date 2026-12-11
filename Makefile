@@ -31,6 +31,7 @@ test_all: test
 	$(MAKE) test_export_lp
 	$(MAKE) test_export_raw_dk
 	$(MAKE) test_libs
+	$(MAKE) test_why3
 
 .PHONY: test
 test: lambdapi
@@ -62,6 +63,7 @@ test_libs: lambdapi # the order is important
 	@dune exec -- tests/test_lib.sh https://github.com/Deducteam/lambdapi-stdlib.git
 	@dune exec -- tests/test_lib.sh https://github.com/Deducteam/lambdapi-zenon.git
 	@dune exec -- tests/test_lib.sh https://github.com/Deducteam/lambdapi-logics.git
+	@dune exec -- tests/test_lib.sh https://github.com/ciaran-matthew-dunne/lambdapi-zf.git
 
 #### Library tests ###########################################################
 

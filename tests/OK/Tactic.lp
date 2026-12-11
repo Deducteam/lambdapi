@@ -1,4 +1,4 @@
-// define a type representing Lambdapi tactics
+// tactic type
 
 require open tests.OK.String tests.OK.Univ;
 
@@ -22,7 +22,7 @@ builtin "assume" ≔ #assume;
 constant symbol #assumption : Tactic;
 builtin "assumption" ≔ #assumption;
 
-constant symbol #change: Π [l] [a:U l], η a → Tactic;
+constant symbol #change: Π [l], U l → Tactic;
 builtin "change" ≔ #change;
 
 constant symbol & : Tactic → Tactic → Tactic;
@@ -88,6 +88,9 @@ builtin "try" ≔ #try;
 
 constant symbol #why3 : Tactic;
 builtin "why3" ≔ #why3;
+
+constant symbol #with_goal : Π [l], (U l → Tactic) → Tactic;
+builtin "with_goal" ≔ #with_goal;
 
 // defined tactics
 

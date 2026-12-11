@@ -20,10 +20,11 @@ The available commands are:
 * ``install``: install the specified files according to package configuration.
 * ``lsp``: run the Lambdapi LSP server.
 * ``parse``: parse the input files.
-* ``search``: runs a search query against the index.
-* ``uninstall``: uninstalls the specified package.
+* ``search``: run a search query against the index.
+* ``undefined``: print on stdout the symbols having no rule and no definition.
+* ``uninstall``: uninstall the specified package.
 * ``version``: give the current version of Lambdapi.
-* ``websearch``: starts a webserver to search the library.
+* ``websearch``: start a webserver to search the library.
 
 The commands ``parse``, ``export`` and ``index`` can trigger the
 compilation of dependencies if the required object files (``.lpo``
@@ -35,10 +36,11 @@ If a command takes several files as argument, the files are handled
 independently in the order they are given. The program immediately
 stops on the first failure, without going to the next file (if any).
 
-The commands ``check``, ``parse``, ``export`` and ``index`` expect
-input files with either the ``.lp`` extension or the ``.dk``
-extension.  The appropriate parser is selected automatically. The
-``export`` command accept only one file as argument.
+The commands ``check``, ``parse``, ``export``, ``index`` and
+``undefined`` expect input files with either the ``.lp`` extension or
+the ``.dk`` extension.  The appropriate parser is selected
+automatically. The ``export`` and ``undefined`` commands accept only
+one file as argument.
 
 Remark: a Lambdapi file can depend on a Dedukti file, and a Dedukti
 file can depend on a Lambdapi file (but the Dedukti grammar does not
@@ -58,7 +60,7 @@ occurrence is taken into account.
 
 * ``-c``, ``--gen-obj`` instructs Lambdapi to generate object files for every checked module (including dependencies). Object files have the extension ``.lpo`` and they are automatically read back when necessary if they exist and are up to date (they are regenerated otherwise).
 
-* ``--db <FILE.db>`` tells lambdapi to use ``<FILE.db>`` as index file.
+* ``--db <FILE.db>`` tells lambdapi to use ``<FILE.db>`` as index file instead of ``~/.LPSearch.db``.
 
 * ``--debug=<FLAGS>`` enables the debugging modes specified by every character of ``FLAGS``. Details on available character flags are obtained using ``--help``.
 
@@ -73,8 +75,6 @@ occurrence is taken into account.
 * ``--too-long=<FLOAT>`` gives a warning for each interpreted source file command taking more than the given number of seconds to be checked. The parameter ``FLOAT`` is expected to be a floating point number.
 
 * ``-v <NUM>``, ``--verbose <NUM>`` sets the verbosity level to the given natural number (the default value is 1). A value of 0 should not print anything, and the higher values print more and more information.
-
-* ``--db <FILE.db>`` tells lambdapi to search in ``<FILE.db>`` instead of ``~/.LPSearch.db``.
 
 .. _decision-tree:
 
@@ -105,18 +105,18 @@ export
   - ``raw_dk``:  `Dedukti <https://github.com/Deducteam/dedukti>`__ format
   - ``hrs``: `HRS <http://project-coco.uibk.ac.at/problems/hrs.php>`__ format of the confluence competition
   - ``xtc``: `XTC <https://raw.githubusercontent.com/TermCOMP/TPDB/master/xml/xtc.xsd>`__ format of the termination competition
-  - ``raw_coq``: `Rocq <https://rocq-prover.org/>`__ format
-  - ``stt_coq``: `Rocq <https://rocq-prover.org/>`__ format assuming that the input file is in an encoding of simple type theory
+  - ``raw_rocq``: `Rocq <https://rocq-prover.org/>`__ format
+  - ``stt_rocq``: `Rocq <https://rocq-prover.org/>`__ format assuming that the input file is in an encoding of simple type theory
   - ``raw_lean``: `Lean <https://lean-lang.org/>`__ format
   - ``stt_lean``: `Lean <https://lean-lang.org/>`__ format assuming that the input file is in an encoding of simple type theory
 
-**WARNING**: With the formats ``raw_coq``, ``stt_coq``, ``raw_lean``, ``stt_lean`` and ``raw_dk``, the translation is done just after parsing, thus before scoping and elaboration. So Lambdapi cannot translate any input file, and the output may be incomplete or fail to type-check.
+**WARNING**: With the formats ``raw_rocq``, ``stt_rocq``, ``raw_lean``, ``stt_lean`` and ``raw_dk``, the translation is done just after parsing, thus before scoping and elaboration. So Lambdapi cannot translate any input file, and the output may be incomplete or fail to type-check.
 
 The format ``raw_dk`` does not accept the commands ``notation`` and ``inductive``, and proofs and tactics, which require elaboration.
 
-The formats ``raw_coq``, ``stt_coq``, ``raw_lean`` and ``stt_lean`` only accept the commands ``require``, ``open``, ``symbol`` and ``rule``, but rules are simply ignored. The encoding of simple type theory can however be defined in Rocq using `STTfa.v <https://github.com/Deducteam/lambdapi/blob/master/libraries/sttfa.v>`__.
+The formats ``raw_rocq``, ``stt_rocq``, ``raw_lean`` and ``stt_lean`` only accept the commands ``require``, ``open``, ``symbol`` and ``rule``, but rules are simply ignored. The encoding of simple type theory can however be defined in Rocq using `STTfa.v <https://github.com/Deducteam/lambdapi/blob/master/libraries/sttfa.v>`__.
 
-For the formats ``stt_coq`` and ``stt_lean``, several other options are available:
+For the formats ``stt_rocq`` and ``stt_lean``, several other options are available:
 
 * ``--encoding <FILE.lp>`` (mandatory option) where ``<FILE.lp>`` contains the following sequence of builtin declarations:
 
@@ -135,9 +135,19 @@ For the formats ``stt_coq`` and ``stt_lean``, several other options are availabl
    builtin "all" ≔ …; // : Π [a : Set], (El a → El prop) → El prop
    builtin "ex" ≔ …; // : Π [a : Set], (El a → El prop) → El prop
 
-It tells Lambdapi which symbols of the input files are used for the encoding. Example: `encoding.lp <https://github.com/Deducteam/lambdapi/blob/master/libraries/encoding.lp>`__. The first argument ``a`` of the symbols corresponding to the builtins ``"eq"``, ``"all"`` and ``"ex"`` need not be declared as implicit.
+where each … must be a non-qualified symbol. Example: `encoding.lp <https://github.com/Deducteam/lambdapi/blob/master/libraries/encoding.lp>`__.
+
+It tells Lambdapi which symbols of the input files are used for the encoding.
+
+WARNING: We assume that there is no two symbols (in two different files) having the same name as a symbol declared as an encoding symbol. Moreover, a qualified symbol ``a.b.c`` is considered to be an encoding symbol if ``c`` is declared to be so (paths are ignored).
+
+The first argument ``a`` of the symbols corresponding to the builtins ``"eq"``, ``"all"`` and ``"ex"`` need not be declared as implicit.
 
 In symbol declarations or definitions, parameters with no type are assumed to be of type the term associated with the builtin ``"Set"``.
+
+* ``--parametrized`` instructs Lambdapi that all non-mapped symbols must have an extra parameter of type ``HOLTheory``.
+
+* ``--class-var <NAME>`` instructs Lambdapi to use ``<NAME>`` for the extra parameter of type ``HOLTheory`` (by default, Lambdapi uses ``HOLT``).
 
 * ``--no-implicits`` instructs Lambdapi that the symbols of the encoding have no implicit arguments.
 
@@ -163,6 +173,8 @@ if the symbols corresponding to the builtins ``"arr"``, ``"imp"`` and ``"all"`` 
 
 * ``--use-notations`` instructs Lambdapi to use the usual Rocq notations for the symbols corresponding to the builtins ``"eq"``, ``"not"``, ``"and"`` and ``"or"``.
 
+* ``--only-check-names`` instructs Lambdapi to not translate anything but instead output on stdout the identifiers that are invalid in the target system and need to be renamed.
+
 Examples of libraries exported to Rocq:
   - In the Lambdapi sources, see how to export the Holide Dedukti library obtained from OpenTheory in `README.md <https://github.com/Deducteam/lambdapi/blob/master/libraries/README.md>`__.
   - See in `hol2dk <https://github.com/Deducteam/hol2dk>`__ how to export the Lambdapi library obtained from HOL-Light.
@@ -184,6 +196,8 @@ index
    rule cic.lift _ _ $x ↪ $x;
 
 * ``--source <FILE>`` indicates the path to the file containing the mapping to additional sources (for instance, Rocq sources corresponding to indexed ones). These sources will also be displayed by the websearch engine when showing the results.
+  Every line in the file containing the mapping has to respect a specific format described as follows :
+  `path_to_source_file start_line end_line qualified_name_in_source_file qualified_name_in_LP_file` 
 
 .. _install:
 
@@ -207,6 +221,7 @@ search/websearch
 ----------------
 
 * ``--require <FILE.lp>`` requires and opens ``<FILE.lp>`` when starting the search engine. The file can be used for example to specify implicit arguments for symbols used in the queries.
+   If needed, ``--require <FILE.lp>`` can be repeated to require multiple files.
 
 .. _websearch:
 

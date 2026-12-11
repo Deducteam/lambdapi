@@ -15,6 +15,7 @@ User interfaces
 
 - [Emacs](https://lambdapi.readthedocs.io/en/latest/emacs.html)
 - [VSCode](https://lambdapi.readthedocs.io/en/latest/vscode.html)
+- [Zed](https://lambdapi.readthedocs.io/en/latest/zed.html)
 
 Libraries
 ---------
@@ -29,12 +30,13 @@ Examples
 - [inductive-recursive type definition](https://github.com/Deducteam/lambdapi/blob/master/tests/OK/indrec.lp)
 - [inductive-inductive type definition](https://github.com/Deducteam/lambdapi/blob/master/tests/OK/indind.lp)
 - [library on natural numbers, integers and polymorphic lists](https://github.com/Deducteam/lambdapi-stdlib)
+- [port of Isabelle/ZF](https://github.com/ciaran-matthew-dunne/lambdapi-zf) (Zermelo-Fraenkel set theory with choice)
 
 Some users
 ----------
 
 - Melanie Taprogge: extension of the LEO-III automated theorem prover for higher-order logic producing Lambdapi proofs [[github]](https://github.com/melanie-taprogge/Leo-III/tree/LPverification) [[2024 MSc thesis]](https://inria.hal.science/hal-04733263)
-- [Frédéric Blanqui](https://blanqui.gitlabpages.inria.fr/): translation of HOL-Light proofs to Coq [[github]](https://github.com/Deducteam/hol2dk) [[LPAR'24]](https://doi.org/10.29007/6k4x)
+- [Frédéric Blanqui](https://blanqui.gitlabpages.inria.fr/): translation of HOL-Light proofs to Rocq [[github]](https://github.com/Deducteam/hol2dk) [[LPAR'24]](https://doi.org/10.29007/6k4x)
 - [Alessio Coltellacci](https://github.com/NotBad4U) and [Stephan Merz](https://members.loria.fr/Stephan.Merz/): extension of the Alethe proof verifier Carcara for SMT solvers producing Lambdapi proofs [[github]](https://github.com/NotBad4U/carcara) [[SMT'24]](https://ceur-ws.org/Vol-3725/paper8.pdf) [[FroCoS'25]](https://doi.org/10.1007/978-3-032-04167-8_20)
 - [Geoff Sutcliffe](https://www.cs.miami.edu/home/geoff/): translator from TSTP to Lambdapi [[github]](https://github.com/TPTPWorld/GDV) [[FLAIRS'25]](https://doi.org/10.32473/flairs.38.1.138642)
 - [Guillaume Burel](http://web4.ensiie.fr/~guillaume.burel/) and [Frédéric Blanqui](https://blanqui.gitlabpages.inria.fr/): ZenonModulo automated theorem prover for first-order logic producing Lambdapi proofs [[github]](https://github.com/Deducteam/zenon_modulo/)

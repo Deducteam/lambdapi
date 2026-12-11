@@ -1,4 +1,4 @@
-// Propositional logic
+// propositional logic
 
 constant symbol Prop : TYPE;
 
@@ -22,7 +22,7 @@ constant symbol ⊤ᵢ : π ⊤;
 
 constant symbol ⊥ : Prop; // \bot
 
-builtin "bot" ≔ ⊤;
+builtin "bot" ≔ ⊥;
 
 constant symbol ⊥ₑ [p] : π ⊥ → π p;
 
@@ -36,7 +36,7 @@ builtin "imp" ≔ ⇒;
 
 rule π ($p ⇒ $q) ↪ π $p → π $q;
 
-symbol fold_⇒ [p q] : π (p ⇒ q) → π p → π q ≔
+opaque symbol fold_⇒ [p q] : π (p ⇒ q) → π p → π q ≔
 begin
   assume p q pq h; apply pq h;
 end;
