@@ -230,31 +230,16 @@ let open_mod oc p = string oc "open "; p_path oc p; newline oc
 
 let openings = ref []
 
-(* [is_typ_constr t = true] iff [t] is of the form [Set -> .. -> Set]. *)
-let rec is_typ_constr {elt;_} =
-  match elt with
-  | P_Iden(id,_) -> is_Set id
-  | P_Arro({elt=P_Iden(id,_);_},t) -> is_Set id && is_typ_constr t
-  | _ -> false
-
-(* If [is_typ_constr t], then [replace_Set_by_Type t] returns [Some(u,n)] with
-   [u] a copy of [t] where each occurrence of Set has been replaced by TYPE,
-   and [n>=0] is the number of replacements - 1. Otherwise,
-   [replace_Set_by_Type t = None]. *)
-let replace_Set_by_Type =
-  let n = ref 0 in
-  let rec aux ({elt;_} as t) =
+(* [arity_Set t] returns [Some n] if [t] is of the form [Set → … → Set] with
+   [n] arrows, and [None] otherwise. *)
+let arity_Set =
+  let rec aux acc {elt;_} =
     match elt with
-    | P_Iden(id,_) when is_Set id -> incr n; {t with elt=P_Type}
-    | P_Arro({elt=P_Iden(id,_);_} as u, v) when is_Set id ->
-      incr n; {t with elt=P_Arro({u with elt=P_Type}, aux v)}
+    | P_Iden(id,_) when is_Set id -> Some acc
+    | P_Arro({elt=P_Iden(id,_);_}, v) when is_Set id -> aux (acc+1) v
     | _ -> raise Exit
   in
-  fun t -> n := 0; try let u = aux t in Some(u, !n - 1) with Exit -> None
-
-let typ_vars oc n =
-  if n > 0 then
-    (string oc "a0"; for i = 1 to n - 1 do string oc " a"; int oc i done)
+  fun t -> try aux 0 t with Exit -> None
 
 let command oc {elt; pos} =
   begin match elt with
@@ -283,17 +268,26 @@ let command oc {elt; pos} =
             top_params_list oc p_sym_arg; typopt oc p_sym_typ;
             string oc " := "; term oc t; newline oc
           | false, _, [], Some t ->
-            string oc "axiom "; ident oc p_sym_nam; string oc " : ";
-            begin match replace_Set_by_Type t with
-            | None -> term oc t
-            | Some(t,0) -> term oc t;
-              string oc "\n@[instance]\naxiom ne_"; ident oc p_sym_nam;
-              string oc " : Nonempty "; ident oc p_sym_nam
-            | Some(t,n) -> term oc t;
-              string oc "\n@[instance]\naxiom ne_"; ident oc p_sym_nam;
-              string oc " ("; typ_vars oc n; string oc " : Type)";
-              string oc " : Nonempty "; string oc " ("; ident oc p_sym_nam;
-              char oc ' '; typ_vars oc n; char oc ')'
+            string oc "axiom "; ident oc p_sym_nam;
+            begin match arity_Set t with
+            | None -> string oc " : "; term oc t
+            | Some 0 ->
+              string oc " : Type\n@[instance]\naxiom ne_"; ident oc p_sym_nam;
+              string oc " : Nonempty "; ident oc p_sym_nam;
+            | Some n ->
+              (* (a0 .. an-1 : Type) [Nonempty a0] .. [Nonempty an-1] *)
+              let params oc =
+                string oc " (a0";
+                for i=1 to n-1 do string oc " a"; int oc i done;
+                string oc " : Type)";
+                for i=0 to n-1 do
+                  string oc " [Nonempty a"; int oc i; char oc ']'
+                done
+              in
+              params oc; string oc " : Type\n@[instance]\naxiom ne_";
+              ident oc p_sym_nam; params oc;
+              string oc " : Nonempty ("; ident oc p_sym_nam;
+              for i=0 to n-1 do string oc " a"; int oc i done; char oc ')'
             end;
             newline oc
           | false, _, _, Some t ->
