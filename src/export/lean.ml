@@ -289,10 +289,11 @@ let command oc {elt; pos} =
             | Some(t,n) -> term oc t;
               string oc "\n@[instance]\naxiom ne_"; ident oc p_sym_nam;
               if n = 0 then begin
-                string oc " : Nonempty ";ident oc p_sym_nam
+                string oc " : Nonempty "; ident oc p_sym_nam
               end;
               if n > 0 then begin
-                string oc " ("; typ_vars oc n; string oc " : Type) : Nonempty";
+                string oc " ("; typ_vars oc n;
+                string oc " : Type) : Nonempty";
                 string oc " ("; ident oc p_sym_nam; char oc ' ';
                 typ_vars oc n; char oc ')'
               end
