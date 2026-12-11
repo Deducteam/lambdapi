@@ -252,10 +252,6 @@ let replace_Set_by_Type =
   in
   fun t -> n := 0; try let u = aux t in Some(u, !n - 1) with Exit -> None
 
-let typ_vars oc n =
-  if n > 0 then
-    (string oc "a0"; for i = 1 to n - 1 do string oc " a"; int oc i done)
-
 let command oc {elt; pos} =
   begin match elt with
   | P_open(_,_,ps) -> List.iter (open_mod oc) ps
@@ -283,17 +279,21 @@ let command oc {elt; pos} =
             top_params_list oc p_sym_arg; typopt oc p_sym_typ;
             string oc " := "; term oc t; newline oc
           | false, _, [], Some t ->
-            string oc "axiom "; ident oc p_sym_nam; string oc " : ";
+            string oc "axiom "; ident oc p_sym_nam;
             begin match replace_Set_by_Type t with
-            | None -> term oc t
-            | Some(t,0) -> term oc t;
+            | None -> string oc " : "; term oc t
+            | Some(_,n) ->
+              let a i = Some(Pos.none("a" ^ string_of_int i)) in
+              let al = List.init n a in
+              let binders oc =
+                if al <> [] then begin
+                  char oc ' '; params oc (al, Some(Pos.none P_Type), false);
+                  nonempty oc al;
+                end in
+              binders oc; string oc " : "; term oc (Pos.none P_Type);
               string oc "\n@[instance]\naxiom ne_"; ident oc p_sym_nam;
-              string oc " : Nonempty "; ident oc p_sym_nam
-            | Some(t,n) -> term oc t;
-              string oc "\n@[instance]\naxiom ne_"; ident oc p_sym_nam;
-              string oc " ("; typ_vars oc n; string oc " : Type)";
-              string oc " : Nonempty "; string oc " ("; ident oc p_sym_nam;
-              char oc ' '; typ_vars oc n; char oc ')'
+              binders oc; string oc " : Nonempty ("; ident oc p_sym_nam;
+              List.iter (prefix " " param_id oc) al; char oc ')'
             end;
             newline oc
           | false, _, _, Some t ->
