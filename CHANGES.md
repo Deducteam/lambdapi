@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Errors in term substitution functions which were leading to some exponential behavior with many have's.
 - Type of symbols associated to the builtin `"change"`.
+- Command `parse` now parses its files: it used to return without reading them, hence never reported syntax errors.
 
 ## 4.0.0 (2026-11-05)
 
