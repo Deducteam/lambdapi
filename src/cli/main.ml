@@ -910,7 +910,7 @@ let cmd_parse =
   match parse_options c.options args with
   | [] -> Common.Error.fatal_no_pos "No file provided."
   | files ->
-    let handle file = ignore (Parsing.Parser.parse_file file) in
+    let handle file = Stream.iter ignore (Parsing.Parser.parse_file file) in
     List.iter handle files
 
 (*-------------------------------------------------------------------------*)
