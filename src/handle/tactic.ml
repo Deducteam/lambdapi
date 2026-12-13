@@ -183,6 +183,26 @@ let tac_induction : popt -> Sig_state.t -> proof_state -> goal_typ ->
       let ids = Ctxt.names ctx in let term = term_in ids in
       fatal pos "[%a] is not a product." term goal_type
 
+(** [tac_lia_find pos ps gt env] searches for coefficients to apply to
+    arithmetic hypotheses in order to get a contradictory property.
+    It is pushed in front of the current goal *)
+let tac_lia_find : popt -> Sig_state.t -> proof_state -> goal_typ ->
+  goal list -> Env.env -> proof_state =
+  fun pos ss ps ({goal_type;goal_hyps;_} as gt) gs env ->
+  let as_int k = Scope.scope_term false ss env
+                   (Pos.make None (P_NLit([], string_of_int k))) in
+  let {Abstract.le_prf=lemma;le_left=left;le_right=right} =
+    Abstract.find_contradiction ss pos as_int goal_hyps in
+  let h = new_var "_h" in
+  let xp = Abstract.mk_le left right in
+  let pb = new_problem() in
+  let prf = mk_Symb (Builtin.get ss pos [] "Prf") in
+  let nt = mk_Arro(mk_Appl(prf, xp), goal_type) in
+  let args = Env.to_prod env nt and n = List.length env in
+  let ng = mk_Meta(LibMeta.fresh pb args n, Env.to_terms env) in
+  let u = mk_Abst (nt, bind_var h (mk_Appl (mk_Vari h,lemma))) in
+  tac_refine pos ss ps gt gs pb (mk_Appl (u,ng))
+
 (** [get_prod_ids env do_whnf t] returns the list [v1;..;vn] if [do_whnf] is
     true and [whnf t] is of the form [Π v1:A1, .., Π vn:An, u] with [u] not a
     product, or if [do_whnf] is false and [t] is of the form [Π v1:A1, .., Π
@@ -213,6 +233,7 @@ type tactic =
   | T_generalize
   | T_have
   | T_induction
+  | T_lia_find
   | T_orelse
   | T_print
   | T_refine
@@ -251,6 +272,7 @@ let get_config (ss:Sig_state.t) (pos:Pos.popt) : config =
   add "generalize" T_generalize;
   add "have" T_have;
   add "induction" T_induction;
+  add "lia_find" T_lia_find;
   add "orelse" T_orelse;
   add "print" T_print;
   add "refine" T_refine;
@@ -442,6 +464,8 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
                 ps, mk(P_tac_have(Pos.make pos (string_of_term pos t1), t2))
             | T_have, _ -> assert false
             | T_induction, _ -> ps, mk P_tac_induction
+            | T_lia_find, [] -> ps, mk P_tac_lia_find
+            | T_lia_find, _ -> assert false
             | T_orelse, [t1;t2] ->
               ps, mk(P_tac_orelse(tac_eval t1, tac_eval t2))
             | T_orelse, _ -> assert false
@@ -731,6 +755,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
                             to be typable are not satisfiable." term t
       end
   | P_tac_induction -> tac_induction pos ss ps gt gs
+  | P_tac_lia_find -> tac_lia_find pos ss ps gt gs env
   | P_tac_refine pt -> tac_refine pos ss ps gt gs (new_problem()) (scope pt)
   | P_tac_refl ->
       begin
