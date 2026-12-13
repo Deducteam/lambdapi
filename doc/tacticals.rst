@@ -36,7 +36,7 @@ builtins:
 
    builtin "admit" ≔ …; // : T
    builtin "all_hyps" ≔ …; // : (Π [l] [a:U l], η a → T) → T
-   builtin "apply" ≔ …; // : Π [l] [a:U l], η a → T
+   builtin "apply" ≔ …; // : String → Π [l] [a:U l], η a → T
    builtin "assume" ≔ …; // : String → Π [l] [a:U l], (η a → T) → T
    builtin "assumption" ≔ …; // : T
    builtin "change" := …; // : Π [l], U l → T
