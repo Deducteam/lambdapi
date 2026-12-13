@@ -43,7 +43,7 @@ exclude escape_path require_nondkmident 262_pair_ex_2 require_symbol
 # use builtin strings
 exclude Tactic
 # requires Tactic
-exclude 1374 assume first_hyp all_hyps with_goal 1493 rewrite_under_binder_no_capture 1620
+exclude 1374 assume first_hyp all_hyps napply with_goal 1493 rewrite_under_binder_no_capture 1620
 
 cd $dir
 cat > Makefile <<'__END__'

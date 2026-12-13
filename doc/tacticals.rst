@@ -47,6 +47,7 @@ builtins:
    builtin "generalize" ≔ …; // : Π [l] [a:U l], η a → T
    builtin "have" ≔ …; // : String → Π [l] [a:U l], η a → T  
    builtin "induction" ≔ …; // : T
+   builtin "napply" ≔ …; // : String → Π [l] [a:U l], η a → T
    builtin "orelse" ≔ …; // : T → T → T
    builtin "print" ≔ …; // : String → T
    builtin "refine" ≔ …; // : String → T
@@ -79,6 +80,10 @@ Remarks:
  - ``#with_goal t`` reduces to ``t g`` where ``g`` is the current goal.
 
  - ``#change a`` is interpreted as ``change (η a)``.
+
+ - ``#napply "" a`` is interpreted as ``napply a``.
+
+ - ``#napply "n" a`` acts as ``apply a`` except that the number of inserted meta-variables is exactly ``n``.
 
  - All other symbols are interpreted by the corresponding :ref:`tactic`.
 

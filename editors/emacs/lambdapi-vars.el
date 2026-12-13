@@ -17,6 +17,7 @@
     "focus"
     "generalize"
     "have"
+    "napply"
     "orelse"
     "refine"
     "reflexivity"

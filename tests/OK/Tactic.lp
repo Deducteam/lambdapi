@@ -7,6 +7,10 @@ require open tests.OK.String tests.OK.Univ;
 constant symbol Tactic : TYPE;
 builtin "Tactic" ≔ Tactic;
 
+symbol #abstract : Π [l l':L] [a:U l] (e: η a) (P:U l'),
+                   (Π Q:η a → U l', (η P → η (Q e)) → Tactic) → Tactic;
+builtin "abstract" ≔ #abstract;
+
 constant symbol #admit : Tactic;
 builtin "admit" ≔ #admit;
 
@@ -15,6 +19,9 @@ builtin "all_hyps" ≔ #all_hyps;
 
 constant symbol #apply: Π [l] [a:U l], η a → Tactic;
 builtin "apply" ≔ #apply;
+
+constant symbol #napply: String → Π [l] [a:U l], η a → Tactic;
+builtin "napply" ≔ #napply;
 
 constant symbol #assume : String → Π [l], Π [a:U l], (η a → Tactic) → Tactic;
 builtin "assume" ≔ #assume;

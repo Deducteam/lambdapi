@@ -213,6 +213,7 @@ type tactic =
   | T_generalize
   | T_have
   | T_induction
+  | T_napply
   | T_orelse
   | T_print
   | T_refine
@@ -251,6 +252,7 @@ let get_config (ss:Sig_state.t) (pos:Pos.popt) : config =
   add "generalize" T_generalize;
   add "have" T_have;
   add "induction" T_induction;
+  add "napply" T_napply;
   add "orelse" T_orelse;
   add "print" T_print;
   add "refine" T_refine;
@@ -442,6 +444,19 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
                 ps, mk(P_tac_have(Pos.make pos (string_of_term pos t1), t2))
             | T_have, _ -> assert false
             | T_induction, _ -> ps, mk P_tac_induction
+            | T_napply, [s;_;_;t] ->
+                let s = string_of_term pos s in
+                if s = "" then ps, mk(P_tac_napply(None, p_term t))
+                else
+                  let n =
+                    try int_of_string s with Failure _ ->
+                      fatal pos "napply tactic with a non-integer argument."
+                  in
+                  if n < 0 then
+                    fatal pos "napply tactic with a negative argument."
+                  else
+                    ps, mk(P_tac_napply(Some n, p_term t))
+            | T_napply, _ -> assert false
             | T_orelse, [t1;t2] ->
               ps, mk(P_tac_orelse(tac_eval t1, tac_eval t2))
             | T_orelse, _ -> assert false
@@ -605,6 +620,25 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             let ids = Ctxt.names c in let term = term_in ids in
             fatal pos "(%a) is not typable." term t
         | Some (_, a) -> LibTerm.count_products Eval.whnf c a
+      in
+      let t = scope (P.appl_wild pt n) in
+      tac_refine pos ss ps gt gs (new_problem()) t
+  | P_tac_napply (nopt, pt) ->
+      let t = scope pt in
+      let n =
+        match nopt with
+          Some n -> n
+        | None ->
+            let c = Env.to_ctxt env in
+            let p = new_problem () in
+            match Infer.infer_noexn p c t with
+            | None ->
+                let ids = Ctxt.names c in
+                let term = term_in ids in
+                fatal pos "(%a) is not typable." term t
+            | Some (_, a) ->
+                max 0 (LibTerm.count_products Eval.whnf c a
+                       - LibTerm.count_products Eval.whnf c gt.goal_type)
       in
       let t = scope (P.appl_wild pt n) in
       tac_refine pos ss ps gt gs (new_problem()) t
