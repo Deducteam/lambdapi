@@ -91,7 +91,7 @@ induction principle of ``I``.
 ``lia_simpl``
 -----------
 
-If the focuses goal is a comparison between linear arithmetic expressions, ``lia_simpl`` tries to discharge the goal by normalisation. Hypotheses are not used.
+If the focused goal is restricted to a comparison between linear arithmetic expressions and their difference cen be reduced to a constant, the tactic solves the goal. It does not use hypotheses. It needs `lia.lp` definitions and theorems. Example: ``(((2 * x + 3 * y) - y) - x - 2 * y < x * 1 + 1)``
 
 .. _refine:
 
