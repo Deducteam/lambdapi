@@ -205,7 +205,7 @@ let opt_warnings =
   ; opt_desc =
 {|WARNINGS must be a comma-separated list of signed integers
   (use "+" to enable, and "-" to disable). Possible integers:|}
-^Common.Error.print_warnings^"\n" }
+^Common.Error.print_warnings }
 
 let general_options =
   [ opt_debug
