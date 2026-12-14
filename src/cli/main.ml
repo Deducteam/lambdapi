@@ -432,10 +432,8 @@ language. Pipe the output to 'dot -Tpng | display' to display it.|}
           Common.Error.fatal_no_pos "Unknown symbol %a.%s."
             Common.Path.pp p id
     in
-    if Timed.(!(sym.Core.Term.sym_rules)) = [] then
-      Common.Error.fatal_no_pos "Symbol %s has no rule."
-        sym.Core.Term.sym_name
-    else Format.printf "%a" Tool.Tree_graphviz.to_dot sym
+    if Timed.(!(sym.Core.Term.sym_rules)) <> [] then
+      Format.printf "%a" Tool.Tree_graphviz.to_dot sym
 
 (*-------------------------------------------------------------------------*)
 (** deindex command *)
