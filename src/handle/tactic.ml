@@ -34,7 +34,7 @@ let add_axiom : Sig_state.t -> popt -> meta -> sym =
   in
   (* Create a symbol with the same type as the metavariable *)
   let sym =
-    wrn sym_pos "axiom %a: %a" uid name term !(m.meta_type);
+    wrn WAx sym_pos "axiom %a: %a" uid name term !(m.meta_type);
     (* Temporary hack for axioms to have a declaration position in the order
        they are created, and strictly before the symbol. *)
     (* FIXME: use sym_decl_pos instead ? *)

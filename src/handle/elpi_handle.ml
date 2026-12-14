@@ -196,7 +196,7 @@ pred msolve i:list sealed-goal.|};
   (fun args ~depth _hyps _constraints state ->
      let pp = RawPp.term depth in
      let pos = State.get pos_component state in
-     Common.Error.wrn pos "%a" (RawPp.list ~boxed:true pp " ") args;
+     Common.Error.wrn WElpi pos "%a" (RawPp.list ~boxed:true pp " ") args;
      state, (), []
      )),
   DocAbove);
@@ -287,7 +287,7 @@ let init () =
     let pos = Option.map Loc.to_pos loc in
     match id with
     | Error.UndeclaredGlobal -> Common.Error.fatal pos "Elpi Error: %s" s
-    | _ -> Common.Error.wrn pos "%s" s);
+    | _ -> Common.Error.wrn WElpi pos "%s" s);
   let e = Setup.init
     ~builtins:[lambdapi_builtins]
     ~file_resolver:(Parse.std_resolver ~paths:[elpi_path] ()) () in
