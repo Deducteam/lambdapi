@@ -91,7 +91,7 @@ induction principle of ``I``.
 ``lia_simpl``
 -----------
 
-If the focuses goal is an equality between linear arithmetic expressions, ``lia_simpl`` tries to discharge the goal by normalisation. Hypotheses are not used.
+If the focuses goal is a comparison between linear arithmetic expressions, ``lia_simpl`` tries to discharge the goal by normalisation. Hypotheses are not used.
 
 .. _refine:
 
