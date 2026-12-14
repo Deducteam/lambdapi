@@ -19,6 +19,7 @@
     "generalize"
     "have"
     "induction"
+    "lia_simpl"
     "orelse"
     "refine"
     "reflexivity"

@@ -213,6 +213,7 @@ type tactic =
   | T_generalize
   | T_have
   | T_induction
+  | T_lia_simpl
   | T_orelse
   | T_print
   | T_refine
@@ -251,6 +252,7 @@ let get_config (ss:Sig_state.t) (pos:Pos.popt) : config =
   add "generalize" T_generalize;
   add "have" T_have;
   add "induction" T_induction;
+  add "lia_simpl" T_lia_simpl;
   add "orelse" T_orelse;
   add "print" T_print;
   add "refine" T_refine;
@@ -442,6 +444,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
                 ps, mk(P_tac_have(Pos.make pos (string_of_term pos t1), t2))
             | T_have, _ -> assert false
             | T_induction, _ -> ps, mk P_tac_induction
+            | T_lia_simpl, _ -> ps, mk P_tac_lia_simpl
             | T_orelse, [t1;t2] ->
               ps, mk(P_tac_orelse(tac_eval t1, tac_eval t2))
             | T_orelse, _ -> assert false
@@ -731,6 +734,15 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
                             to be typable are not satisfiable." term t
       end
   | P_tac_induction -> tac_induction pos ss ps gt gs
+  | P_tac_lia_simpl ->
+      let as_int k = Scope.scope_term false ss env
+                       (Pos.make None (P_NLit([], string_of_int k))) in
+      let _eta = mk_Symb (Builtin.get ss pos [] "Type") in
+      let _level = mk_Symb (Builtin.get ss pos [] "Level") in
+      let _ = Simpl.lia_init ss pos in
+      let g' = Simpl.abst_prop as_int gt.goal_type in
+      let _idmap = Env.names gt.goal_hyps in
+      tac_refine pos ss ps gt gs (new_problem()) g'
   | P_tac_refine pt -> tac_refine pos ss ps gt gs (new_problem()) (scope pt)
   | P_tac_refl ->
       begin

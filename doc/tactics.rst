@@ -86,6 +86,13 @@ If the focused goal is of the form ``Π x:I …, …`` with ``I`` an
 inductive type, then ``induction`` refines it by applying the
 induction principle of ``I``.
 
+.. _lia_simpl:
+
+``lia_simpl``
+-----------
+
+If the focuses goal is an equality between linear arithmetic expressions, ``lia_simpl`` tries to discharge the goal by normalisation. Hypotheses are not used.
+
 .. _refine:
 
 ``refine``

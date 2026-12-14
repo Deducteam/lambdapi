@@ -47,6 +47,9 @@ builtin "have" ≔ #have;
 constant symbol #induction : Tactic;
 builtin "induction" ≔ #induction;
 
+constant symbol #lia_simpl : Tactic;
+builtin "lia_simpl" ≔ #induction;
+
 constant symbol #orelse : Tactic → Tactic → Tactic;
 builtin "orelse" ≔ #orelse;
 

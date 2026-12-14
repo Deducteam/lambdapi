@@ -69,6 +69,7 @@ let string_of_token =
   | INT _ -> q"integer"
   | LAMBDA -> q"λ"
   | LET -> q"let"
+  | LIA_SIMPL -> q"lia_simpl"
   | L_CU_BRACKET -> q"{"
   | L_PAREN -> q"("
   | L_SQ_BRACKET -> q"["
@@ -1171,8 +1172,8 @@ and proof_end (l:p_proof) (lb:'token lexbuf): p_proof * p_proof_end =
 
 and tactic_tks() =
   [ADMIT;ALL_HYPS;APPLY;ASSUME;ASSUMPTION;CHANGE;EVAL;FAIL;FIRST_HYP;FOCUS;
-   GENERALIZE;HAVE;INDUCTION;ORELSE;REFINE;REFLEXIVITY;REMOVE;REPEAT;REWRITE;
-   SET;SIMPLIFY;SOLVE;SYMMETRY;TRY;WHY3] @ (query_tks())
+   GENERALIZE;HAVE;INDUCTION;LIA_SIMPL;ORELSE;REFINE;REFLEXIVITY;REMOVE;
+   REPEAT;REWRITE;SET;SIMPLIFY;SOLVE;SYMMETRY;TRY;WHY3] @ (query_tks())
 and tactic (lb:'token lexbuf): p_tactic =
   if log_enabled() then log "%s" __FUNCTION__;
   match current_token lb with
@@ -1253,6 +1254,10 @@ and tactic (lb:'token lexbuf): p_tactic =
       let pos1 = current_pos lb in
       consume_token lb;
       make_pos pos1 P_tac_induction
+  | LIA_SIMPL ->
+      let pos1 = current_pos lb in
+      consume_token lb;
+      make_pos pos1 P_tac_lia_simpl
   | ORELSE ->
       let pos1 = current_pos lb in
       consume_token lb;
