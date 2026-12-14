@@ -194,15 +194,26 @@ let opt_record_time =
 let opt_no_warnings =
   { opt_name = "--no-warnings"
   ; opt_short = Some "-w"
-  ; opt_handle = NoArg (fun () -> Common.Error.no_warnings := true)
+  ; opt_handle = NoArg (fun () ->
+        Common.Error.active_warnings := Common.Error.WrnSet.empty)
   ; opt_desc = "Disable the printing of all warnings." }
+
+let opt_warnings =
+  { opt_name = "--warnings="
+  ; opt_short = Some "-w="
+  ; opt_handle = Suffix("WARNINGS", Common.Error.parse_warnings)
+  ; opt_desc =
+{|WARNINGS must be a comma-separated list of signed integers
+  (use "+" to enable, and "-" to disable). Possible integers:|}
+^Common.Error.print_warnings^"\n" }
 
 let general_options =
   [ opt_debug
   ; opt_verbose
   ; opt_no_colors
   ; opt_record_time
-  ; opt_no_warnings ]
+  ; opt_no_warnings
+  ; opt_warnings ]
 
 (*--------------------------------------------------------------------------*)
 (** Command line options for type-checking *)
@@ -422,7 +433,7 @@ language. Pipe the output to 'dot -Tpng | display' to display it.|}
             Common.Path.pp p id
     in
     if Timed.(!(sym.Core.Term.sym_rules)) = [] then
-      Common.Error.wrn None "Symbol %s has no rule."
+      Common.Error.fatal_no_pos "Symbol %s has no rule."
         sym.Core.Term.sym_name
     else Format.printf "%a" Tool.Tree_graphviz.to_dot sym
 
@@ -634,10 +645,11 @@ let opt_use_notations =
 let opt_only_check_names =
   { opt_name = "--only-check-names"
   ; opt_short = None
-  ; opt_handle = NoArg(fun () ->
-                     check_output [SttRocq;RawRocq;SttLean;RawLean];
-                     Export.Stt.only_check_names := true;
-                     Common.Error.no_warnings := true)
+  ; opt_handle =
+      NoArg(fun () ->
+          check_output [SttRocq;RawRocq;SttLean;RawLean];
+          Export.Stt.only_check_names := true;
+          Common.Error.active_warnings := Common.Error.WrnSet.empty)
   ; opt_desc = "Output on stdout the identifiers that need to be renamed." }
 
 let export_options =

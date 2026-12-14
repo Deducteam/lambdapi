@@ -21,7 +21,7 @@ let infer : Sig_state.t -> Pos.popt -> problem -> ctxt -> term ->
           else
             begin
               let term = term_in (Ctxt.names ctx) in
-              List.iter (wrn pos "Cannot solve %a." constr) !p.unsolved;
+              List.iter (wrn WUnif pos "Cannot solve %a." constr) !p.unsolved;
               fatal pos "Failed to infer the type of %a." term t
             end
         end
@@ -41,7 +41,7 @@ let check : Sig_state.t -> Pos.popt -> problem -> ctxt -> term -> term ->
     if Elpi_handle.solve_with_tc ctx ss pos p then
       begin
         if !p.unsolved = [] then t else
-          (List.iter (wrn pos "Cannot solve %a." constr) !p.unsolved;
+          (List.iter (wrn WUnif pos "Cannot solve %a." constr) !p.unsolved;
            die ())
       end
     else die ()
@@ -60,7 +60,7 @@ let check_sort : Sig_state.t -> Pos.popt -> problem -> ctxt -> term ->
           if !p.unsolved = [] then (t, s) else
             begin
               let term = term_in (Ctxt.names ctx) in
-              List.iter (wrn pos "Cannot solve %a." constr) !p.unsolved;
+              List.iter (wrn WUnif pos "Cannot solve %a." constr) !p.unsolved;
               fatal pos "Failed to check that [%a] is typable by a sort."
                 term s
             end
@@ -266,7 +266,7 @@ let handle : Sig_state.t -> proof_state option -> p_query -> result =
           if Eval.eq_modulo ctxt t u = must_fail then
              fatal pos "Assertion failed."
         end else begin
-          List.iter (wrn pos "Cannot solve [%a]." constr) !p.unsolved;
+          List.iter (wrn WUnif pos "Cannot solve [%a]." constr) !p.unsolved;
           fatal pos "[%a] has type [%a],@ [%a] has type [%a].@.\
                     Those two types are not unifiable."
             term t term a term u term b

@@ -387,12 +387,13 @@ and scope_head : ?find_sym:find_sym ->
       begin
         match id with
         | None when List.length env = Array.length ts ->
-            wrn pos
-              "Pattern [%a] could be replaced by [_]." Pretty.term t;
+            wrn WPat pos
+              "The pattern (%a) can be replaced by _." Pretty.term t;
         | Some {elt=id;pos} when not (List.mem id d.m_lhs_in_env) ->
             if List.length env = Array.length ts then
-              wrn pos "Pattern variable %s can be replaced by a '_'." id
-            else wrn pos "Pattern variable %s doesn't need to be named." id
+              wrn WPat pos "The pattern variable %s can be replaced by _." id
+            else wrn WPat pos
+                "The pattern variable %s doesn't need to be named." id
         | _ -> ()
       end;
       fresh_patt d (Option.map (fun id -> id.elt) id) ts
@@ -462,7 +463,7 @@ and scope_head : ?find_sym:find_sym ->
       let u =
         scope ?find_sym ~typ (k+1) md ss (Env.add x.elt v a (Some t) env) u in
       if not (occur v u) then
-        wrn x.pos "Useless let-binding (%s is not bound)." x.elt;
+        wrn WLet x.pos "Useless let-binding (%s is not bound)." x.elt;
       mk_LLet (a, t, bind_var v u)
   | (P_LLet(_), M_LHS(_)) ->
       fatal pos "Let-bindings are not allowed in a LHS."
