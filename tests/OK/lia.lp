@@ -431,7 +431,7 @@ begin
   rewrite left *_one_l (toZ ρ e); refine h
 end;
 
-opaque symbol check_simpl (ρ: Env) (e1 e2: AbsZ) :
+opaque symbol lia_eq (ρ: Env) (e1 e2: AbsZ) :
   π (istrue (eqP (norm e1) (norm e2))) → π (toZ ρ e1 = toZ ρ e2) ≔
 begin
   assume ρ e1 e2 h;
@@ -440,22 +440,107 @@ begin
   apply eqP_sound ρ (norm e1) (norm e2) h
 end;
 
-builtin "lia_goal_eq" ≔ check_simpl;
+symbol pLe: Poly → 𝔹;
+rule pLe pnil ↪ true
+with pLe (pcst $k) ↪ isLe ($k ≐ 0)
+with pLe (pcons _ _ _) ↪ false;
+
+symbol pGe: Poly → 𝔹;
+rule pGe pnil ↪ true
+with pGe (pcst $k) ↪ isGe ($k ≐ 0)
+with pGe (pcons _ _ _) ↪ false;
+
+opaque symbol pGe_sound ρ e: π (istrue (pGe e)) → π (evalP ρ e ≥ 0) ≔
+begin
+  assume ρ;
+  induction {assume h; refine ⊤ᵢ}{assume c h; refine h;}
+    {assume x1 x2 x3 h1 h2; refine ⊥ₑ h2;};
+end;
+
+symbol pGt: Poly → 𝔹;
+rule pGt pnil ↪ false
+with pGt (pcst $k) ↪ isGt ($k ≐ 0)
+with pGt (pcons _ _ _) ↪ false;
+
+opaque symbol pGt_sound ρ e: π (istrue (pGt e)) → π (evalP ρ e > 0) ≔
+begin
+  assume ρ;
+  induction {assume h; refine ⊥ₑ h}{assume c h; refine h;}
+    {assume x1 x2 x3 h1 h2; refine ⊥ₑ h2;};
+end;
+
+symbol pLt: Poly → 𝔹;
+rule pLt pnil ↪ false
+with pLt (pcst $k) ↪ isLt ($k ≐ 0)
+with pLt (pcons _ _ _) ↪ false;
+
+opaque symbol lia_le (ρ: Env) (e1 e2: AbsZ) :
+  π (istrue (pGe (norm (AbsSub e2 e1)))) → π (toZ ρ e1 ≤ toZ ρ e2) ≔
+begin
+  assume ρ e1 e2 h;
+  refine sub_≤ (toZ ρ e1) (toZ ρ e2) _;
+  change (π (toZ ρ (AbsSub e2 e1) ≥ 0));
+  rewrite left norm_sound ρ (AbsSub e2 e1);
+  refine pGe_sound ρ (norm (AbsSub e2 e1)) h;
+end;
+
+opaque symbol lia_lt (ρ: Env) (e1 e2: AbsZ) :
+  π (istrue (pGt (norm (AbsSub e2 e1)))) → π (toZ ρ e1 < toZ ρ e2) ≔
+begin
+  assume ρ e1 e2 h;
+  refine sub_< (toZ ρ e1) (toZ ρ e2) _;
+  change (π (toZ ρ (AbsSub e2 e1) > 0));
+  rewrite left norm_sound ρ (AbsSub e2 e1);
+  refine pGt_sound ρ (norm (AbsSub e2 e1)) h;
+end;
+
+opaque symbol lia_ge (ρ: Env) (e1 e2: AbsZ) :
+  π (istrue (pGe (norm (AbsSub e1 e2)))) → π (toZ ρ e1 ≥ toZ ρ e2) ≔
+begin
+  assume ρ e1 e2 h;
+  refine sub_≥ (toZ ρ e1) (toZ ρ e2) _;
+  change (π (toZ ρ (AbsSub e1 e2) ≥ 0));
+  rewrite left norm_sound ρ (AbsSub e1 e2);
+  refine pGe_sound ρ (norm (AbsSub e1 e2)) h;
+end;
+
+opaque symbol lia_gt (ρ: Env) (e1 e2: AbsZ) :
+  π (istrue (pGt (norm (AbsSub e1 e2)))) → π (toZ ρ e1 > toZ ρ e2) ≔
+begin
+  assume ρ e1 e2 h;
+  refine sub_> (toZ ρ e1) (toZ ρ e2) _;
+  change (π (toZ ρ (AbsSub e1 e2) > 0));
+  rewrite left norm_sound ρ (AbsSub e1 e2);
+  refine pGt_sound ρ (norm (AbsSub e1 e2)) h;
+end;
+
+builtin "lia_goal_eq" ≔ lia_eq;
+builtin "lia_goal_le" ≔ lia_le;
+builtin "lia_goal_lt" ≔ lia_lt;
+builtin "lia_goal_ge" ≔ lia_ge;
+builtin "lia_goal_gt" ≔ lia_gt;
+
+builtin "zle" ≔ ≤;
+builtin "zlt" ≔ <;
+builtin "zge" ≔ ≥;
+builtin "zgt" ≔ >;
+
 builtin "⊤ᵢ" ≔ ⊤ᵢ;
+
 /* ------------------------------------------------------------------------
    4. Example
    ------------------------------------------------------------------------ */
 
-symbol thm x y: π (((2 * x + 3 * y) - y) - x - 2 * y - 1 * x = 0) ≔
+symbol thm x y: π (((2 * x + 3 * y) - y) - x - 2 * y - 1 * x ≤ 1) ≔
 begin
   assume x y;
-  refine check_simpl
+  refine lia_le
          (econs x (econs y enil))
          (AbsSub (AbsSub (AbsSub (AbsSub (AbsAdd (AbsExp (CLeft 2) 0) (AbsExp (CLeft 3) 1))
                                                  (AbsExp CNone 1))
                                          (AbsExp CNone 0))
                                  (AbsExp (CLeft 2) 1))
                          (AbsExp (CLeft 1) 0))
-         (AbsCst 0)
+         (AbsCst 1)
          ⊤ᵢ
 end;

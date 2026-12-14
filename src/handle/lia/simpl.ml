@@ -15,9 +15,15 @@ let sym_sub, abst_sub = ref dummy_sym, ref dummy_trm
 let sym_mul, abst_lmul, abst_rmul = ref dummy_sym,ref dummy_trm,ref dummy_trm
 let sym_opp, abst_opp = ref dummy_sym, ref dummy_trm
 let sym_eq = ref dummy_sym
+let sym_lt = ref dummy_sym and sym_le = ref dummy_sym
+let sym_gt = ref dummy_sym and sym_ge = ref dummy_sym
 let abst_cst = ref dummy_trm
 let abst_var = ref dummy_trm
-let check_eq = ref dummy_trm
+let lia_eq = ref dummy_trm
+let lia_le = ref dummy_trm
+let lia_lt = ref dummy_trm
+let lia_ge = ref dummy_trm
+let lia_gt = ref dummy_trm
 let top_i = ref dummy_trm
 
 (** [register name] registers the builtin [name] unless it is already
@@ -46,8 +52,20 @@ let _ =
   register "abst_var"; (* Z -> G *)
   register "abst_cst"; (* Z -> G *)
   register "⊤ᵢ"; (* ⊤ *)
-  register "lia_goal_eq"  (* (ρ: Env) (e1 e2: AbsZ) :
+  register "zle"; (* Z → Z → B *)
+  register "zlt"; (* Z → Z → B *)
+  register "zge"; (* Z → Z → B *)
+  register "zgt"; (* Z → Z → B *)
+  register "lia_goal_eq";  (* (ρ: Env) (e1 e2: AbsZ) :
   π (istrue (eqP (norm e1) (norm e2))) → π (toZ ρ e1 = toZ ρ e2) *)
+  register "lia_goal_le";  (* (ρ: Env) (e1 e2: AbsZ) :
+  π (istrue (pGe (norm (AbsSub e2 e1)))) → π (toZ ρ e1 ≤ toZ ρ e2) *)
+  register "lia_goal_lt";  (* (ρ: Env) (e1 e2: AbsZ) :
+  π (istrue (pGt (norm (AbsSub e2 e1)))) → π (toZ ρ e1 < toZ ρ e2) *)
+  register "lia_goal_ge";  (* (ρ: Env) (e1 e2: AbsZ) :
+  π (istrue (pGe (norm (AbsSub e1 e2)))) → π (toZ ρ e1 ≥ toZ ρ e2) *)
+  register "lia_goal_gt"   (* (ρ: Env) (e1 e2: AbsZ) :
+  π (istrue (pGt (norm (AbsSub e1 e2)))) → π (toZ ρ e1 > toZ ρ e2) *)
 
 module EMAP = Hashtbl.Make(
   struct
@@ -81,6 +99,10 @@ let lia_init: Sig_state.t -> Pos.popt -> unit =
   sym_mul := Builtin.get ss pos [] "zmul";
   sym_opp := Builtin.get ss pos [] "zopp";
   sym_eq := Builtin.get ss pos [] "eq";
+  sym_le := Builtin.get ss pos [] "zle";
+  sym_lt := Builtin.get ss pos [] "zlt";
+  sym_ge := Builtin.get ss pos [] "zge";
+  sym_gt := Builtin.get ss pos [] "zgt";
 
   abst_add := mk_Symb (Builtin.get ss pos [] "abst_add");
   abst_sub := mk_Symb (Builtin.get ss pos [] "abst_sub");
@@ -89,7 +111,11 @@ let lia_init: Sig_state.t -> Pos.popt -> unit =
   abst_opp := mk_Symb (Builtin.get ss pos [] "abst_opp");
   abst_cst := mk_Symb (Builtin.get ss pos [] "abst_cst");
   abst_var := mk_Symb (Builtin.get ss pos [] "abst_var");
-  check_eq := mk_Symb (Builtin.get ss pos [] "lia_goal_eq");
+  lia_eq := mk_Symb (Builtin.get ss pos [] "lia_goal_eq");
+  lia_le := mk_Symb (Builtin.get ss pos [] "lia_goal_le");
+  lia_lt := mk_Symb (Builtin.get ss pos [] "lia_goal_lt");
+  lia_ge := mk_Symb (Builtin.get ss pos [] "lia_goal_ge");
+  lia_gt := mk_Symb (Builtin.get ss pos [] "lia_goal_gt");
   top_i := mk_Symb (Builtin.get ss pos [] "⊤ᵢ")
 
 let unop op x = mk_Appl(op,x)
@@ -136,6 +162,8 @@ let abst_exp: (int -> term) -> term -> (term -> term) =
          when s == !sym_mul && is_int sr.sym_name ->
         let l' = as_int (get_var l) in
         fun _env -> binop !abst_rmul l' r
+    | Symb sc as c when is_int sc.sym_name ->
+        fun _env -> unop !abst_cst c
     | Symb _ as s -> begin (* non utilisé? *)
       try
         let c = as_int (Print.int_of_term s) in
@@ -160,7 +188,18 @@ let abst_prop: (int -> term) -> term -> term =
     match unfold p with
     | Appl(Appl(Appl(Symb s, a), l), r) when s == !sym_eq && is_zint a ->
         let l' = abst_exp as_int l and r' = abst_exp as_int r in
-        fun env -> quadop !check_eq env (l' env) (r' env) !top_i
+        fun env -> quadop !lia_eq env (l' env) (r' env) !top_i
+    | Appl(Appl(Symb s, l), r)
+         when s == !sym_le || s == !sym_lt || s == !sym_ge || s == !sym_gt ->
+        let l' = abst_exp as_int l and r' = abst_exp as_int r in
+        let op =
+          if s == !sym_le then !lia_le
+          else if s == !sym_lt then !lia_lt
+          else if s == !sym_gt then !lia_gt
+          else if s == !sym_ge then !lia_ge
+          else if s == !sym_gt then !lia_gt
+          else assert false in
+        fun env -> quadop op env (l' env) (r' env) !top_i
     | _ -> fun _env -> failwith "Not an arithmetic goal equality"
   in
   match unfold p with

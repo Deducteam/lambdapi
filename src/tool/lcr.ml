@@ -539,7 +539,7 @@ let check_cp : cp_fun = fun pos _ l r p l_p _ g d s ->
   let r1 = apply_subs s' (apply_subs s r)
   and r2 = apply_subs s' (apply_subs s (replace l p d)) in
   if not (Eval.eq_modulo [] r1 r2) then
-    wrn pos "@[<v>Unjoinable critical pair:@ \
+    wrn WLCR pos "@[<v>Unjoinable critical pair:@ \
              t ≔ %a@ \
              t ↪[] %a ↪* %a@   \
                with %a@ \
