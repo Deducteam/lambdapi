@@ -338,6 +338,7 @@ let print : string -> p_commands -> unit =
         | None -> []
         | Some s -> Str.split space s
       in
+      if !Stt.parametrized then openings := [Pos.none [Stt.theory_class]];
       List.iter
         (fun s -> string oc "import "; string oc s; newline oc) requires;
       match handle_requires cs with
