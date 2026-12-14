@@ -32,8 +32,6 @@ module WrnSet = Set.Make(Wrn)
 let all_warnings =
   List.fold_left (fun acc (_,w,_) -> WrnSet.add w acc) WrnSet.empty warnings
 
-let default_warnings = all_warnings
-
 let active_warnings = Stdlib.ref all_warnings
 
 let print_warnings =
