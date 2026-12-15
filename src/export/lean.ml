@@ -344,7 +344,6 @@ let print : string -> p_commands -> unit =
         if !openings <> [] then newline oc;
         List.iter (open_mod oc) (List.rev !openings);
         string oc "\nnamespace ";
-        (* We assume that all path elements are valid Lean identifiers. *)
         path oc (Common.Library.path_of_file (fun s -> s) file);
         string oc "\n\n";
         command oc cmd;
