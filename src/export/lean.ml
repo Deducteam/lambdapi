@@ -137,13 +137,13 @@ let rec term oc t =
   (*if Logger.log_enabled() then
     log "pp %a" (*Pos.short t.pos*) Pretty.term t;*)
   match t.elt with
-  | P_Meta _ -> wrn t.pos "TODO"; assert false
-  | P_Patt _ -> wrn t.pos "TODO"; assert false
-  | P_Expl _ -> wrn t.pos "TODO"; assert false
+  | P_Meta _ -> assert false
+  | P_Patt _ -> assert false
+  | P_Expl _ -> assert false
   | P_Type -> string oc "Type"
   | P_Wild -> char oc '_'
-  | P_NLit _ -> wrn t.pos "TODO"; assert false
-  | P_SLit _ -> wrn t.pos "TODO"; assert false
+  | P_NLit _ -> assert false
+  | P_SLit _ -> assert false
   | P_Iden(qid,b) -> qident StrSet.empty oc b qid
   | P_Arro(u,v) -> arrow oc u v
   | P_Abst(xs,u) -> abst oc xs u
@@ -304,9 +304,9 @@ let command oc {elt; pos} =
             string oc "axiom "; ident oc p_sym_nam;
             string oc " : ∀"; top_params_list oc p_sym_arg; string oc ", ";
             term oc t; newline oc
-          | _ -> wrn pos "Command not translated."
+          | _ -> wrn WLean pos "Command not translated."
         end
-  | _ -> wrn pos "Command not translated."
+  | _ -> wrn WLean pos "Command not translated."
   end
 
 let commands oc = Stream.iter (command oc)

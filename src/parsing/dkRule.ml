@@ -30,7 +30,7 @@ let to_p_rule : p_dk_rule -> p_rule = fun r ->
   let (ctx, lhs, rhs) = r.elt in
   (* Check for (deprecated) annotations in the context. *)
   let get_var (x,ao) =
-    let fn a = wrn a.pos "Ignored type annotation." in
+    let fn a = wrn WDk a.pos "Ignored type annotation." in
     Option.iter fn ao; x
   in
   let ctx = List.map get_var ctx in
@@ -79,7 +79,7 @@ let to_p_rule : p_dk_rule -> p_rule = fun r ->
   (* Check that all context variables occur in the LHS. *)
   let check_here x =
     try ignore (Hashtbl.find arity x.elt) with Not_found ->
-      wrn x.pos "Variable [%s] does not occur in the LHS." x.elt
+      wrn WDk x.pos "The variable %s does not occur in the LHS." x.elt
   in
   List.iter check_here ctx;
   (* Actually process the LHS and RHS. *)

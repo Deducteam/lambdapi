@@ -108,11 +108,11 @@ let rec term ctx oc t =
   (*if Logger.log_enabled() then
     log "pp %a" (*Pos.short t.pos*) Pretty.term t;*)
   match t.elt with
-  | P_Meta _ -> wrn t.pos "TODO"; assert false
-  | P_Patt _ -> wrn t.pos "TODO"; assert false
-  | P_Expl _ -> wrn t.pos "TODO"; assert false
-  | P_SLit _ -> wrn t.pos "TODO"; assert false
-  | P_NLit _ -> wrn t.pos "TODO"; assert false
+  | P_Meta _ -> assert false
+  | P_Patt _ -> assert false
+  | P_Expl _ -> assert false
+  | P_SLit _ -> assert false
+  | P_NLit _ -> assert false
   | P_Type -> string oc "Type"
   | P_Wild -> char oc '_'
   | P_Iden(qid,b) -> qident ctx oc b qid
@@ -296,13 +296,13 @@ let command oc {elt; pos} =
             let ctx = params_list StrSet.empty oc p_sym_arg in
             string oc ", "; term ctx oc t; string oc suffix;
             res
-          | _ -> wrn pos "Command not translated."; []
+          | _ -> wrn WRocq pos "Command not translated."; []
         in List.iter (add_modifier oc (pqid_of_pid p_sym_nam)) modifiers
       end
   | P_cmd_opaque qid -> add_modifier oc qid {elt=P_opaque;pos}
   | P_cmd_typeclass qid -> add_modifier oc qid {elt=P_typeclass;pos}
   | P_cmd_instance qid -> add_modifier oc qid {elt=P_instance;pos}
-  | _ -> wrn pos "Command not translated."
+  | _ -> wrn WRocq pos "Command not translated."
   end
 
 (** Checking names only. *)

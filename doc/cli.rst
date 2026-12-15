@@ -76,6 +76,10 @@ occurrence is taken into account.
 
 * ``-v <NUM>``, ``--verbose <NUM>`` sets the verbosity level to the given natural number (the default value is 1). A value of 0 should not print anything, and the higher values print more and more information.
 
+* ``-w`` or ``--no-warnings`` tells lambdapi to print no warnings.
+
+* ``-w=WARNINGS`` or ``--warnings=WARNINGS``, where ``WARNINGS`` is a comma-separated list of signed integers, specifies which warnings are printed (if prefixed by ``+``) or not (if prefixed by ``-``). See the possible integer values by doing ``lambdapi check --help``. By default, all warnings are printed.
+
 .. _decision-tree:
 
 decision-tree

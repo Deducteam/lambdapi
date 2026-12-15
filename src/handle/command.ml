@@ -338,7 +338,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
         try
           if String.contains s '.' then float_of_string s
           else float_of_int (int_of_string s)
-        with Failure _ -> fatal pos "Too big number (max is %d)" max_int
+        with Failure _ -> fatal pos {|Cannot convert "%s" into a float.|} s
       in
       let float_notation_from_string_notation n =
         match n with
@@ -567,7 +567,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
       let declpos = Pos.cat pos (Option.bind p_sym_typ (fun x -> x.pos)) in
       let pdata_finalize ss ps =
         match pe.elt with
-        | P_proof_abort -> wrn pe.pos "Proof aborted."; ss
+        | P_proof_abort -> wrn WAbort pe.pos "Proof aborted."; ss
         | P_proof_admitted ->
             if finished ps then
               fatal pe.pos "The proof is finished. Use 'end' instead.";
@@ -584,7 +584,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
             List.iter admit_goal ps.proof_goals;
             (* Add the symbol in the signature with a warning. *)
             Console.out 2 (Color.gre "symbol %a : %a") uid id term a;
-            wrn pe.pos "Proof admitted.";
+            wrn WAdmit pe.pos "Proof admitted.";
             (* Keep the definition only if the symbol is not opaque. *)
             let d =
               if opaq then None else
@@ -630,7 +630,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
         in
         Tactic.tac_solve pos ss ps
       in
-      if p_sym_prf = None && not (finished pdata_state) then wrn pos
+      if p_sym_prf = None && not (finished pdata_state) then fatal pos
         "Some metavariables could not be solved: a proof must be given.";
       { pdata_sym_pos=p_sym_nam.pos; pdata_state; pdata_proof
       ; pdata_finalize; pdata_end_pos=pe.pos; pdata_prv }, qres
@@ -651,7 +651,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
   try
     let (tm, ss) = Extra.time (get_proof_data compile ss) cmd in
     if Stdlib.(tm >= !too_long) then
-      wrn pos "It took %.2f seconds to handle the command." tm;
+      wrn WLong pos "It took %.2f seconds to handle the command." tm;
     ss
   with
   | Timeout                   as e                    -> raise e

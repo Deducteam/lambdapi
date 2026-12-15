@@ -34,7 +34,7 @@ let add_axiom : Sig_state.t -> popt -> meta -> sym =
   in
   (* Create a symbol with the same type as the metavariable *)
   let sym =
-    wrn sym_pos "axiom %a: %a" uid name term !(m.meta_type);
+    wrn WAx sym_pos "axiom %a: %a" uid name term !(m.meta_type);
     (* Temporary hack for axioms to have a declaration position in the order
        they are created, and strictly before the symbol. *)
     (* FIXME: use sym_decl_pos instead ? *)
@@ -346,12 +346,6 @@ let p_rwpatt_of_string_term (pos:popt) (t:term): p_rwpatt option =
       if string = "" then None else
         Some (Parsing.Parser.Lp.parse_rwpatt_string (pos_of_string s) string)
   | _ -> fatal pos "not a string literal"
-
-(** [int_of_term pos t] returns the int contained in a string literal
-    term [t]. *)
-let int_of_term : popt -> term -> int = fun pos t ->
-  try int_of_string (string_of_term pos t)
-  with Failure _ -> fatal pos "too big integer"
 
 (** [is_right pos t] returns [true] iff [t] is ["right"]. *)
 let is_right (pos:popt) (t:term): bool =
