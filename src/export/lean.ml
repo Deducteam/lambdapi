@@ -344,9 +344,7 @@ let print : string -> p_commands -> unit =
         if !openings <> [] then newline oc;
         List.iter (open_mod oc) (List.rev !openings);
         string oc "\nnamespace ";
-        string oc (String.concat "." !Common.Library.root_path);
-        char oc '.';
-        string oc (Filename.chop_extension file);
+        path oc (Common.Library.path_of_file (fun s -> s) file);
         string oc "\n\n";
         command oc cmd;
         commands oc cs
