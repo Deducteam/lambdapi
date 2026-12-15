@@ -737,8 +737,6 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
   | P_tac_lia_simpl ->
       let as_int k = Scope.scope_term false ss env
                        (Pos.make None (P_NLit([], string_of_int k))) in
-      let _eta = mk_Symb (Builtin.get ss pos [] "Type") in
-      let _level = mk_Symb (Builtin.get ss pos [] "Level") in
       let _ = Simpl.lia_init ss pos in
       let g' = Simpl.abst_prop as_int gt.goal_type in
       let _idmap = Env.names gt.goal_hyps in

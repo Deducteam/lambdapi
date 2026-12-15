@@ -7,7 +7,7 @@ let dummy_sym =
 
 let dummy_trm = mk_Symb dummy_sym
 
-let zint_set = ref dummy_sym
+let zint_set : sym option ref = ref None
 let trm_empty = ref dummy_trm
 let trm_cons = ref dummy_trm
 let sym_add, abst_add = ref dummy_sym, ref dummy_trm
@@ -25,6 +25,42 @@ let lia_lt = ref dummy_trm
 let lia_ge = ref dummy_trm
 let lia_gt = ref dummy_trm
 let top_i = ref dummy_trm
+
+(** Implicit arguments of the arithmetic operators found in the goal. They are
+    empty for the operators of lia.lp (on ℤ), and [R; r] for the generic
+    operators of ORing.lp ([R] the carrier and [r] the ORing instance). *)
+let ring_args : term list option ref = ref None
+
+(** [set_ring args] records the implicit arguments [args] of an operator. *)
+let set_ring : term list -> unit = fun args ->
+  if !ring_args = None then ring_args := Some args
+
+(** [ring ()] returns the implicit arguments of the operators. *)
+let ring () = match !ring_args with Some a -> a | None -> []
+
+(** [carrier ()] returns the implicit argument giving the carrier set of the
+    generic constructors (enil, econs, AbsAdd, ...), if any. *)
+let carrier () = match ring () with [] -> [] | a :: _ -> [a]
+
+(** [split_last n l] returns [Some (p, s)] where [s] are the last [n]
+    elements of [l] and [p] the others, or [None] if [l] is too short. *)
+let split_last : int -> 'a list -> ('a list * 'a list) option = fun n l ->
+  let k = List.length l - n in
+  if k < 0 then None
+  else Some (List.filteri (fun i _ -> i < k) l,
+             List.filteri (fun i _ -> i >= k) l)
+
+(** [op_args s n t] returns [Some args] if [t] is the symbol [s] applied to
+    its implicit arguments and to [n] explicit arguments [args], recording
+    the implicit arguments. *)
+let op_args : sym -> int -> term -> term list option = fun s n t ->
+  match get_args t with
+  | Symb s', args when s' == s ->
+      begin match split_last n args with
+      | Some (imp, args) -> set_ring imp; Some args
+      | None -> None
+      end
+  | _ -> None
 
 (** [register name] registers the builtin [name] unless it is already
     registered *)
@@ -91,7 +127,9 @@ let get_var e =
 let lia_init: Sig_state.t -> Pos.popt -> unit =
   fun ss pos ->
   vnum := 0; EMAP.clear map; Hashtbl.clear rmap;
-  zint_set := Builtin.get ss pos [] "zint_set";
+  ring_args := None;
+  zint_set :=
+    (try Some (Builtin.get ss pos [] "zint_set") with Error.Fatal _ -> None);
   trm_empty := mk_Symb (Builtin.get ss pos [] "list_empty");
   trm_cons := mk_Symb (Builtin.get ss pos [] "list_cons");
   sym_add := Builtin.get ss pos [] "zadd";
@@ -118,13 +156,15 @@ let lia_init: Sig_state.t -> Pos.popt -> unit =
   lia_gt := mk_Symb (Builtin.get ss pos [] "lia_goal_gt");
   top_i := mk_Symb (Builtin.get ss pos [] "⊤ᵢ")
 
-let unop op x = mk_Appl(op,x)
-let binop op x y = mk_Appl(mk_Appl(op,x),y)
-let quadop op x1 x2 x3 x4 = mk_Appl(mk_Appl(mk_Appl(mk_Appl(op,x1),x2),x3),x4)
+(* The constructors receive the carrier as first argument, the lia_goal_*
+   lemmas the carrier and the instance. *)
+let unop op x = add_args op (carrier () @ [x])
+let binop op x y = add_args op (carrier () @ [x; y])
+let quadop op x1 x2 x3 x4 = add_args op (ring () @ [x1; x2; x3; x4])
 
 (** [get_env ()] returns the list of abstracted sub-expressions *)
 let get_env () =
-  let env = ref !trm_empty in
+  let env = ref (add_args !trm_empty (carrier ())) in
   for i = !vnum - 1 downto 0 do
     env := binop !trm_cons (Hashtbl.find rmap i) !env
   done;
@@ -144,24 +184,26 @@ let abst_exp: (int -> term) -> term -> (term -> term) =
   fun as_int ->
   let rec abst_exp: term -> (term -> term) =
     fun e ->
-    match unfold e with
-    | Appl(Appl(Symb s, l), r) when s == !sym_add ->
+    let e = unfold e in
+    match op_args !sym_add 2 e, op_args !sym_sub 2 e,
+          op_args !sym_opp 1 e, op_args !sym_mul 2 e with
+    | Some [l; r], _, _, _ ->
         let l' = abst_exp l and r' = abst_exp r in
         fun env -> binop !abst_add (l' env) (r' env)
-    | Appl(Appl(Symb s, l), r) when s == !sym_sub ->
+    | _, Some [l; r], _, _ ->
         let l' = abst_exp l and r' = abst_exp r in
         fun env -> binop !abst_sub (l' env) (r' env)
-    | Appl(Symb s, a) when s == !sym_opp ->
+    | _, _, Some [a], _ ->
         let a' = abst_exp a in
         fun env -> unop !abst_opp (a' env)
-    | Appl(Appl(Symb s, (Symb sl as l)), r)
-         when s == !sym_mul && is_int sl.sym_name ->
+    | _, _, _, Some [Symb sl as l; r] when is_int sl.sym_name ->
         let r' = as_int (get_var r) in
         fun _env -> binop !abst_lmul l r'
-    | Appl(Appl(Symb s, l), (Symb sr as r))
-         when s == !sym_mul && is_int sr.sym_name ->
+    | _, _, _, Some [l; Symb sr as r] when is_int sr.sym_name ->
         let l' = as_int (get_var l) in
         fun _env -> binop !abst_rmul l' r
+    | _ ->
+    match e with
     | Symb sc as c when is_int sc.sym_name ->
         fun _env -> unop !abst_cst c
     | Symb _ as s -> begin (* non utilisé? *)
@@ -179,25 +221,33 @@ let abst_exp: (int -> term) -> term -> (term -> term) =
 
 (** [is_zint t] checks if [t] is the representation of ℤ in Set *)
 let is_zint: term -> bool =
-  fun a -> match unfold a with Symb s -> s == !zint_set | _ -> false
+  fun a ->
+  match !zint_set with
+  | None -> true (* generic operators: the carrier is not fixed *)
+  | Some z -> match unfold a with Symb s -> s == z | _ -> false
 
 let abst_prop: (int -> term) -> term -> term =
   fun as_int p ->
   let abst_prop: term -> (term -> term) =
     fun p ->
-    match unfold p with
-    | Appl(Appl(Appl(Symb s, a), l), r) when s == !sym_eq && is_zint a ->
+    let p = unfold p in
+    let cmp s = Option.map (fun a -> s, a) (op_args s 2 p) in
+    match get_args p with
+    | Symb s, [a; l; r] when s == !sym_eq && is_zint a ->
         let l' = abst_exp as_int l and r' = abst_exp as_int r in
+        if !zint_set = None && !ring_args = None then
+          failwith "lia_simpl: no ring operation in the goal";
         fun env -> quadop !lia_eq env (l' env) (r' env) !top_i
-    | Appl(Appl(Symb s, l), r)
-         when s == !sym_le || s == !sym_lt || s == !sym_ge || s == !sym_gt ->
+    | _ ->
+    match List.find_map Fun.id
+            [cmp !sym_le; cmp !sym_lt; cmp !sym_ge; cmp !sym_gt] with
+    | Some (s, [l; r]) ->
         let l' = abst_exp as_int l and r' = abst_exp as_int r in
         let op =
           if s == !sym_le then !lia_le
           else if s == !sym_lt then !lia_lt
           else if s == !sym_gt then !lia_gt
           else if s == !sym_ge then !lia_ge
-          else if s == !sym_gt then !lia_gt
           else assert false in
         fun env -> quadop op env (l' env) (r' env) !top_i
     | _ -> fun _env -> failwith "Not an arithmetic goal equality"
