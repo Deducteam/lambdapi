@@ -8,7 +8,7 @@ let r = "\x1b[0m" (* end bold *)
 let nat_of_string s =
   match int_of_string_opt s with
   | Some k when k >= 0 -> k
-  | _ -> Common.Error.fatal_no_pos "Invalid integer: %s." s
+  | _ -> Common.Error.fatal_no_pos "Invalid non-negative integer: %s." s
 
 let float_of_string s =
   match float_of_string_opt s with
