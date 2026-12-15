@@ -89,16 +89,6 @@ let check_name s = if not (is_valid s) then add_invalid_name s
 
 let check_path p = List.iter check_name p.elt
 
-(* In Lean, s and «s» are the same name (cf Init.Meta.Defs.lean)*)
-let lean_escape s =
-  let s = (Escape.unescape s) in
-  if is_valid s then s
-  else if String.is_substring "»" s then
-    fatal_no_pos "\"%s\" cannot be translated into a Lean name." s
-  else "«" ^ s ^ "»"
-
-let lean_path oc p = path oc (List.map lean_escape p.elt)
-
 let check_names {elt;_} =
   match elt with
   | P_require(_,ps) -> List.iter check_path ps
@@ -235,8 +225,8 @@ and typopt oc t = Option.iter (prefix " : " term oc) t
 
 (** Translation of commands. *)
 
-let req_mod oc p = string oc "import "; lean_path oc p; newline oc
-let open_mod oc p = string oc "open "; lean_path oc p; newline oc
+let req_mod oc p = string oc "import "; p_path oc p; newline oc
+let open_mod oc p = string oc "open "; p_path oc p; newline oc
 
 let openings = ref []
 
@@ -354,7 +344,8 @@ let print : string -> p_commands -> unit =
         if !openings <> [] then newline oc;
         List.iter (open_mod oc) (List.rev !openings);
         string oc "\nnamespace ";
-        path oc (Common.Library.path_of_file lean_escape file);
+        (* We assume that all path elements are valid Lean identifiers. *)
+        path oc (Common.Library.path_of_file (fun s -> s) file);
         string oc "\n\n";
         command oc cmd;
         commands oc cs
