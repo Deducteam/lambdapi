@@ -346,11 +346,12 @@ let print : string -> p_commands -> unit =
       | Some cmd ->
         newline oc;
         List.iter (unset_option oc)
-          ["linter.style.header"
-          ;"linter.style.missingEnd"
-          ;"linter.unusedVariables"
-          ;"linter.style.longLine"
-          ;"linter.style.nameCheck"];
+          (if !Stt.parametrized then ["linter.unusedVariables"]
+           else ["linter.style.header"
+                ;"linter.style.missingEnd"
+                ;"linter.unusedVariables"
+                ;"linter.style.longLine"
+                ;"linter.style.nameCheck"]);
         if !openings <> [] then newline oc;
         List.iter (open_mod oc) (List.rev !openings);
         string oc "\nnamespace ";
