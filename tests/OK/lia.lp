@@ -421,7 +421,7 @@ opaque symbol pGe_sound [R : Set] [r : ORing R] (ρ : Env R) (e : Poly) :
 begin
   assume R r ρ;
   induction
-  { assume h; simplify; rewrite ≐_refl (@zero R r); refine ⊤ᵢ }
+  { assume h; refine ≤_refl (@zero R r) }
   { assume c h; refine ofZ_≤ c h }
   { assume x1 x2 x3 h1 h2; refine ⊥ₑ h2 }
 end;

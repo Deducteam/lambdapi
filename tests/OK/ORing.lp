@@ -1,5 +1,5 @@
 require open tests.OK.Prop tests.OK.Set tests.OK.Bool tests.OK.FOL
-             tests.OK.Eq tests.OK.Comp;
+             tests.OK.Eq;
 require tests.OK.Z as Int;
 
 /* Ordered commutative rings.
@@ -16,23 +16,27 @@ require tests.OK.Z as Int;
    0. The structure
    ------------------------------------------------------------------------ */
 
-/* The fields are the operations of the ring, a comparison function cmp,
-   from which the order is defined (as in tests.OK.Z), the embedding ofZ of
-   the integers of tests.OK.Z (ofZ k is k times the unit), and the basic
-   properties of ℤ used in the proofs of tests.OK.lia (named after the
-   corresponding lemmas of tests.OK.Z):
+/* The fields are the operations of the ring, the (large and strict) orders
+   le and lt, the embedding ofZ of the integers of tests.OK.Z (ofZ k is k
+   times the unit), and the basic properties used in the proofs of
+   tests.OK.lia (named after the corresponding lemmas of tests.OK.Z):
 
      add_com    +_com           mul_com    *_com
      add_assoc  +_assoc         mul_assoc  *_assoc
      add_0      +Z0             mul_1      *_neutral
      add_opp    -_same          mul_distr  *_distr_l
      sub_def    definition of -
-     cmp_eq     ≐_decides       cmp_refl   ≐_refl
+     le_refl    ≤_refl
      le_add     ≤_compat_add    lt_add     <_compat_add
 
    and the properties of ofZ: it is a morphism of rings (ofZ_0, ofZ_1,
    ofZ_add, ofZ_mul), and it maps the non-negative (resp. positive) integers
    to non-negative (resp. positive) elements (ofZ_le, ofZ_lt).
+
+   The orders are propositions, and not computed by a comparison function:
+   the tests done by tests.OK.lia compute on integers, so that the orders of
+   the ring need not be decidable (as for the axiomatic reals of
+   tests.OK.Real).
 
    The other properties used in tests.OK.lia (neg_mul_l, *_distr_r,
    sub_≤, ofZ_opp, ...) are derived from these ones in section 1. */
@@ -43,7 +47,8 @@ require tests.OK.Z as Int;
     (sub : τ R → τ R → τ R)
     (mul : τ R → τ R → τ R)
     (opp : τ R → τ R)
-    (cmp : τ R → τ R → Comp)
+    (le : τ R → τ R → Prop)
+    (lt : τ R → τ R → Prop)
     (_0 : τ R)
     (_1 : τ R)
     (ofZ : Int.ℤ → τ R)
@@ -59,20 +64,19 @@ require tests.OK.Z as Int;
     (mul_1 : π (`∀ x: τ R, mul x _1 = x))
     (mul_distr : π (`∀ z: τ R, `∀ x: τ R, `∀ y: τ R,
                       mul z (add x y) = add (mul z x) (mul z y)))
-    (cmp_eq : π (`∀ x: τ R, `∀ y: τ R, cmp x y = Eq ⇒ x = y))
-    (cmp_refl : π (`∀ x: τ R, cmp x x = Eq))
+    (le_refl : π (`∀ x: τ R, le x x))
     (le_add : π (`∀ x: τ R, `∀ y: τ R, `∀ z: τ R,
-                   istrue (isLe (cmp x y)) ⇒ istrue (isLe (cmp (add x z) (add y z)))))
+                   le x y ⇒ le (add x z) (add y z)))
     (lt_add : π (`∀ x: τ R, `∀ y: τ R, `∀ z: τ R,
-                   istrue (isLt (cmp x y)) ⇒ istrue (isLt (cmp (add x z) (add y z)))))
+                   lt x y ⇒ lt (add x z) (add y z)))
     (ofZ_0 : π (ofZ 0 = _0))
     (ofZ_1 : π (ofZ 1 = _1))
     (ofZ_add : π (`∀ a: τ Int.int, `∀ b: τ Int.int,
                     ofZ (Int.+ a b) = add (ofZ a) (ofZ b)))
     (ofZ_mul : π (`∀ a: τ Int.int, `∀ b: τ Int.int,
                     ofZ (Int.* a b) = mul (ofZ a) (ofZ b)))
-    (ofZ_le : π (`∀ k: τ Int.int, Int.≤ 0 k ⇒ istrue (isLe (cmp _0 (ofZ k)))))
-    (ofZ_lt : π (`∀ k: τ Int.int, Int.< 0 k ⇒ istrue (isLt (cmp _0 (ofZ k))))):
+    (ofZ_le : π (`∀ k: τ Int.int, Int.≤ 0 k ⇒ le _0 (ofZ k)))
+    (ofZ_lt : π (`∀ k: τ Int.int, Int.< 0 k ⇒ lt _0 (ofZ k))):
     ORing R;
 
 typeclass ORing;
@@ -96,26 +100,22 @@ symbol — [R : Set] [r : ORing R] : τ R → τ R;
 rule @— _ (@mk_ORing _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
 notation — prefix 40;
 
-symbol ≐ [R : Set] [r : ORing R] : τ R → τ R → Comp;
-rule @≐ _ (@mk_ORing _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
-notation ≐ infix 12;
-
-symbol zero [R : Set] [r : ORing R] : τ R;
-rule @zero _ (@mk_ORing _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
-
-symbol one [R : Set] [r : ORing R] : τ R;
-rule @one _ (@mk_ORing _ _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
-
-symbol ofZ [R : Set] [r : ORing R] : Int.ℤ → τ R;
-rule @ofZ _ (@mk_ORing _ _ _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
-
-// Order, defined from the comparison as in tests.OK.Z
-
-symbol ≤ [R : Set] [r : ORing R] (x y : τ R) ≔ istrue (isLe (x ≐ y));
+symbol ≤ [R : Set] [r : ORing R] : τ R → τ R → Prop;
+rule @≤ _ (@mk_ORing _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
 notation ≤ infix 10;
 
-symbol < [R : Set] [r : ORing R] (x y : τ R) ≔ istrue (isLt (x ≐ y));
+symbol < [R : Set] [r : ORing R] : τ R → τ R → Prop;
+rule @< _ (@mk_ORing _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
 notation < infix 10;
+
+symbol zero [R : Set] [r : ORing R] : τ R;
+rule @zero _ (@mk_ORing _ _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
+
+symbol one [R : Set] [r : ORing R] : τ R;
+rule @one _ (@mk_ORing _ _ _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
+
+symbol ofZ [R : Set] [r : ORing R] : Int.ℤ → τ R;
+rule @ofZ _ (@mk_ORing _ _ _ _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
 
 symbol ≥ [R : Set] [r : ORing R] (x y : τ R) ≔ y ≤ x;
 notation ≥ infix 10;
@@ -127,47 +127,43 @@ notation > infix 10;
 
 
 symbol +_com [R : Set] [r : ORing R] (x y : τ R) : π (x + y = y + x);
-rule @+_com _ (@mk_ORing _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) $x $y
+rule @+_com _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) $x $y
   ↪ $h $x $y;
 
 symbol +_assoc [R : Set] [r : ORing R] (x y z : τ R) : π ((x + y) + z = x + (y + z));
-rule @+_assoc _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) $x $y $z
+rule @+_assoc _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) $x $y $z
   ↪ $h $x $y $z;
 
 symbol +_0 [R : Set] [r : ORing R] (x : τ R) : π (x + zero = x);
-rule @+_0 _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) $x
+rule @+_0 _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) $x
   ↪ $h $x;
 
 symbol +_opp [R : Set] [r : ORing R] (x : τ R) : π (x + — x = zero);
-rule @+_opp _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) $x
+rule @+_opp _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _ _) $x
   ↪ $h $x;
 
 symbol -_def [R : Set] [r : ORing R] (x y : τ R) : π (x - y = x + — y);
-rule @-_def _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _ _) $x $y
+rule @-_def _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _) $x $y
   ↪ $h $x $y;
 
 symbol *_com [R : Set] [r : ORing R] (x y : τ R) : π (x * y = y * x);
-rule @*_com _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _ _) $x $y
+rule @*_com _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _) $x $y
   ↪ $h $x $y;
 
 symbol *_assoc [R : Set] [r : ORing R] (x y z : τ R) : π ((x * y) * z = x * (y * z));
-rule @*_assoc _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _ _) $x $y $z
+rule @*_assoc _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _) $x $y $z
   ↪ $h $x $y $z;
 
 symbol *_1 [R : Set] [r : ORing R] (x : τ R) : π (x * one = x);
-rule @*_1 _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _ _) $x
+rule @*_1 _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _) $x
   ↪ $h $x;
 
 symbol *_distr_l [R : Set] [r : ORing R] (z x y : τ R) : π (z * (x + y) = z * x + z * y);
-rule @*_distr_l _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _ _) $z $x $y
+rule @*_distr_l _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _) $z $x $y
   ↪ $h $z $x $y;
 
-symbol ≐_decides [R : Set] [r : ORing R] (x y : τ R) : π (x ≐ y = Eq ⇒ x = y);
-rule @≐_decides _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _ _) $x $y
-  ↪ $h $x $y;
-
-symbol ≐_refl [R : Set] [r : ORing R] (x : τ R) : π (x ≐ x = Eq);
-rule @≐_refl _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _) $x
+symbol ≤_refl [R : Set] [r : ORing R] (x : τ R) : π (x ≤ x);
+rule @≤_refl _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _ _ _ _ _) $x
   ↪ $h $x;
 
 symbol ≤_compat_add [R : Set] [r : ORing R] (x y a : τ R) : π (x ≤ y ⇒ x + a ≤ y + a);
