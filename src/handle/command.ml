@@ -338,7 +338,7 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
         try
           if String.contains s '.' then float_of_string s
           else float_of_int (int_of_string s)
-        with Failure _ -> fatal pos "Too big number (max is %d)" max_int
+        with Failure _ -> fatal pos {|Cannot convert "%s" into a float.|} s
       in
       let float_notation_from_string_notation n =
         match n with

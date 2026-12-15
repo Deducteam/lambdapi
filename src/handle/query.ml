@@ -113,8 +113,8 @@ let handle : Sig_state.t -> proof_state option -> p_query -> result =
       None
   | P_query_verbose(i) ->
       let i = try int_of_string i with Failure _ ->
-                fatal pos "Too big number (max is %d)." max_int in
-      if i < 0 then fatal pos "Negative number.";
+                fatal pos "%s is too big (max is %d)." i max_int in
+      if i < 0 then fatal pos "Verbose levels must be non-negative.";
       if !Console.verbose = 0 then
         (Console.verbose := i; Console.out 1 "verbose %i" i)
       else (Console.out 1 "verbose %i" i; Console.verbose := i);
@@ -132,8 +132,8 @@ let handle : Sig_state.t -> proof_state option -> p_query -> result =
   | P_query_prover(s) -> Why3_tactic.default_prover := s; None
   | P_query_prover_timeout(n) ->
       let n = try int_of_string n with Failure _ ->
-                fatal pos "Too big number (max is %d)" max_int in
-      if n < 0 then fatal pos "Negative number";
+                fatal pos "%s is too big (max is %d)." n max_int in
+      if n < 0 then fatal pos "A timeout must be non-negative.";
       Why3_tactic.timeout := n;
       None
   | P_query_print Verbose ->

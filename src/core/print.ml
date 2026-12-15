@@ -155,37 +155,37 @@ let builtin name =
 
 (** [nat_of_term t] converts a term into a natural number.
     @raise Not_a_nat if this is not possible. *)
-let nat_of_term : term -> int = fun t ->
+let nat_of_term : term -> Z.t = fun t ->
   let zero = builtin "nat_zero" and succ = builtin "nat_succ" in
   let rec nat acc = fun t ->
     match get_args t with
-    | (Symb s, [u]) when s == succ -> nat (acc+1) u
+    | (Symb s, [u]) when s == succ -> nat (Z.succ acc) u
     | (Symb s,  []) when s == zero -> acc
     | _ -> raise Not_a_nat
-  in nat 0 t
+  in nat Z.zero t
 
 (** [pos_of_term t] converts a term into a positive number.
     @raise Not_a_nat if this is not possible. *)
-let pos_of_term : term -> int = fun t ->
+let pos_of_term : term -> Z.t = fun t ->
   let one = builtin "pos_one" and dbl = builtin "pos_double"
   and suc_dbl = builtin "pos_succ_double" in
   let rec pos = fun t ->
     match get_args t with
-    | (Symb s, [u]) when s == dbl -> 2 * (pos u)
-    | (Symb s, [u]) when s == suc_dbl -> (2 * pos u) + 1
-    | (Symb s,  []) when s == one -> 1
+    | (Symb s, [u]) when s == dbl -> Z.shift_left (pos u) 1
+    | (Symb s, [u]) when s == suc_dbl -> Z.succ (Z.shift_left (pos u) 1)
+    | (Symb s,  []) when s == one -> Z.one
     | _ -> raise Not_a_nat
   in pos t
 
-(** [int_of_term t] converts a term into a positive number.
+(** [int_of_term t] converts a term into an integer.
     @raise Not_a_nat if this is not possible. *)
-let int_of_term : term -> int = fun t ->
+let int_of_term : term -> Z.t = fun t ->
   let zero = builtin "int_zero" and pos = builtin "int_positive"
   and neg = builtin "int_negative" in
   match get_args t with
   | (Symb s, [u]) when s == pos -> pos_of_term u
-  | (Symb s, [u]) when s == neg -> - (pos_of_term u)
-  | (Symb s,  []) when s == zero -> 0
+  | (Symb s, [u]) when s == neg -> Z.neg (pos_of_term u)
+  | (Symb s,  []) when s == zero -> Z.zero
   | _ -> raise Not_a_nat
 
 (** [are_quant_args args] returns [true] iff [args] has only one argument
@@ -227,7 +227,7 @@ and term_in idmap ppf t =
     else
       let ts = LibTerm.remove_impl_args s ts in
       let number f t =
-        try out ppf "%i" (f t) with Not_a_nat -> appl idmap ppf h ts in
+        try Z.pp_print ppf (f t) with Not_a_nat -> appl idmap ppf h ts in
       begin match !(s.sym_nota) with
         | Quant when are_quant_args ts -> quantifier idmap ppf s ts
         | Postfix _ -> postfix idmap ppf s ts
@@ -246,7 +246,7 @@ and term_in idmap ppf t =
           end
         | Zero | IntZero -> out ppf "0"
         | Succ (Postfix _) ->
-          (try out ppf "%i" (nat_of_term t)
+          (try Z.pp_print ppf (nat_of_term t)
            with Not_a_nat -> postfix idmap ppf s ts)
         | Succ _ -> number nat_of_term t
         | PosOne -> out ppf "1"
