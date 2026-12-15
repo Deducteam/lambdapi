@@ -40,6 +40,7 @@ depends: [
   "dune-site" {>= "3.15"}
   "ppx_inline_test" {>= "v0.16.1"}
   "elpi" {>= "4.1"}
+  "zarith" {>= "1.12"}
 ]
 build: [
   ["dune" "subst"] {dev}
