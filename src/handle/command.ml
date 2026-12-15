@@ -273,10 +273,18 @@ let get_proof_data : compiler -> sig_state -> p_command -> cmd_output =
     (* Scope rules, and check that they preserve typing. Return the list of
        rules [srs] and also a [map] mapping every symbol defined by a rule
        of [srs] to its defining rules. *)
-      let handle_rule r (srs, map) =
-        let sr = scope_rule false ss r in
+      let handle_rule ({pos;_} as r) (srs, map) =
+        let (_,r) as sr = scope_rule false ss r in
         let (s,r) as sr =
-          if Stdlib.(!sr_check) then Tool.Sr.check_rule r.pos sr else sr in
+          if Stdlib.(!sr_check) then Tool.Sr.check_rule pos sr
+          else begin
+            let check = function
+              | Plac _ ->
+                fatal pos "[%a] contains unsolved metavariables." term r.rhs
+              | _ -> ()
+            in LibTerm.iter check r.rhs; sr
+          end
+        in
         let h = function Some rs -> Some(r::rs) | None -> Some[r] in
         sr::srs, SymMap.update s h map
       in
