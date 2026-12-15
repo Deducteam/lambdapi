@@ -46,3 +46,47 @@ symbol thm_gt (x y : Int.ℤ) : π (x - (y - 2) > 1 + x - y) ≔
 begin
   assume x y; lia_simpl
 end;
+
+// ofZ k is recognised as the constant k, also as a coefficient
+symbol thm_ofZ (x y : Int.ℤ) : π (ofZ 2 * x + y - x * 2 ≤ y + ofZ 1) ≔
+begin
+  assume x y; lia_simpl
+end;
+
+// The tactic lia_simpl in an arbitrary ordered ring
+
+symbol gen_le [R : Set] [r : ORing R] (x y : τ R) :
+  π (ofZ 2 * x + ofZ 3 * y - y - x * ofZ 2 ≤ ofZ 2 * y + ofZ 1) ≔
+begin
+  assume R r x y; lia_simpl
+end;
+
+symbol gen_lt [R : Set] [r : ORing R] (x y : τ R) :
+  π (x - (y - ofZ 2) > ofZ 1 + x - y) ≔
+begin
+  assume R r x y; lia_simpl
+end;
+
+symbol gen_eq [R : Set] [r : ORing R] (x y : τ R) :
+  π (ofZ 2 * x + ofZ 2 * y - — x = ofZ 3 * x + y * ofZ 2) ≔
+begin
+  assume R r x y; lia_simpl
+end;
+
+// zero and one are recognised as constants
+
+symbol gen_one [R : Set] [r : ORing R] (x : τ R) : π (x < x + one) ≔
+begin
+  assume R r x; lia_simpl
+end;
+
+symbol gen_zero_one [R : Set] [r : ORing R] (x y : τ R) :
+  π (ofZ 2 * x + one + one - zero = x + (x + ofZ 2)) ≔
+begin
+  assume R r x y; lia_simpl
+end;
+
+symbol gen_ge [R : Set] [r : ORing R] (x : τ R) : π (x + one + one ≥ x - — one + zero) ≔
+begin
+  assume R r x; lia_simpl
+end;

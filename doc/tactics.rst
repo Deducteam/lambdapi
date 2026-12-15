@@ -91,7 +91,7 @@ induction principle of ``I``.
 ``lia_simpl``
 -----------
 
-If the focused goal is restricted to a comparison between linear arithmetic expressions and their difference can be reduced to a constant, the tactic solves the goal. It does not use hypotheses. It needs the definitions and theorems of `lia.lp`, which works in any ordered ring (`ORing.lp`); the coefficients must be integer literals, so that the expressions must live in an instance whose carrier is ℤ (`ZasORing.lp`). Example (see `simpl_test.lp`): ``(((2 * x + 3 * y) - y) - x - 2 * y < x * 1 + 1)``
+If the focused goal is restricted to a comparison between linear arithmetic expressions and their difference can be reduced to a constant, the tactic solves the goal. It does not use hypotheses. It needs the definitions and theorems of `lia.lp`, which works in any ordered ring (`ORing.lp`). The coefficients and constants are the terms `ofZ k` (the integer `k` times the unit of the ring), with `k` an integer literal, or directly the integer literals in the instance of ℤ (`ZasORing.lp`); `zero` and `one` are also recognised as constants. Example (see `simpl_test.lp`): ``(((2 * x + 3 * y) - y) - x - 2 * y < x * 1 + 1)``
 
 .. _refine:
 

@@ -14,6 +14,11 @@ let sym_add, abst_add = ref dummy_sym, ref dummy_trm
 let sym_sub, abst_sub = ref dummy_sym, ref dummy_trm
 let sym_mul, abst_lmul, abst_rmul = ref dummy_sym,ref dummy_trm,ref dummy_trm
 let sym_opp, abst_opp = ref dummy_sym, ref dummy_trm
+let sym_ofZ : sym option ref = ref None
+let sym_zero : sym option ref = ref None
+let sym_one : sym option ref = ref None
+let abst_zero : term option ref = ref None
+let abst_one : term option ref = ref None
 let sym_eq = ref dummy_sym
 let sym_lt = ref dummy_sym and sym_le = ref dummy_sym
 let sym_gt = ref dummy_sym and sym_ge = ref dummy_sym
@@ -39,7 +44,7 @@ let set_ring : term list -> unit = fun args ->
 let ring () = match !ring_args with Some a -> a | None -> []
 
 (** [carrier ()] returns the implicit argument giving the carrier set of the
-    generic constructors (enil, econs, AbsAdd, ...), if any. *)
+    generic environment constructors (enil, econs), if any. *)
 let carrier () = match ring () with [] -> [] | a :: _ -> [a]
 
 (** [split_last n l] returns [Some (p, s)] where [s] are the last [n]
@@ -77,6 +82,11 @@ let _ =
   register "zsub";  (* Z → Z → Z *)
   register "zmul";  (* Z → Z → Z *)
   register "zopp";  (* Z → Z *)
+  register "ring_ofZ"; (* optional: Π [R] [r], ℤ → R, embedding of ℤ *)
+  register "ring_zero"; (* optional: Π [R] [r], R *)
+  register "ring_one"; (* optional: Π [R] [r], R *)
+  register "abst_zero"; (* optional: G, interpreted as ring_zero *)
+  register "abst_one"; (* optional: G, interpreted as ring_one *)
 
   register "eq";  (* Z → Z → Prop *)
 
@@ -136,6 +146,13 @@ let lia_init: Sig_state.t -> Pos.popt -> unit =
   sym_sub := Builtin.get ss pos [] "zsub";
   sym_mul := Builtin.get ss pos [] "zmul";
   sym_opp := Builtin.get ss pos [] "zopp";
+  let opt name =
+    try Some (Builtin.get ss pos [] name) with Error.Fatal _ -> None in
+  sym_ofZ := opt "ring_ofZ";
+  sym_zero := opt "ring_zero";
+  sym_one := opt "ring_one";
+  abst_zero := Option.map mk_Symb (opt "abst_zero");
+  abst_one := Option.map mk_Symb (opt "abst_one");
   sym_eq := Builtin.get ss pos [] "eq";
   sym_le := Builtin.get ss pos [] "zle";
   sym_lt := Builtin.get ss pos [] "zlt";
@@ -156,17 +173,18 @@ let lia_init: Sig_state.t -> Pos.popt -> unit =
   lia_gt := mk_Symb (Builtin.get ss pos [] "lia_goal_gt");
   top_i := mk_Symb (Builtin.get ss pos [] "⊤ᵢ")
 
-(* The constructors receive the carrier as first argument, the lia_goal_*
-   lemmas the carrier and the instance. *)
-let unop op x = add_args op (carrier () @ [x])
-let binop op x y = add_args op (carrier () @ [x; y])
+(* The environment constructors receive the carrier as first argument, the
+   lia_goal_* lemmas the carrier and the instance. The expressions (AbsZ) do
+   not depend on the carrier. *)
+let unop op x = mk_Appl(op,x)
+let binop op x y = mk_Appl(mk_Appl(op,x),y)
 let quadop op x1 x2 x3 x4 = add_args op (ring () @ [x1; x2; x3; x4])
 
 (** [get_env ()] returns the list of abstracted sub-expressions *)
 let get_env () =
   let env = ref (add_args !trm_empty (carrier ())) in
   for i = !vnum - 1 downto 0 do
-    env := binop !trm_cons (Hashtbl.find rmap i) !env
+    env := add_args !trm_cons (carrier () @ [Hashtbl.find rmap i; !env])
   done;
   !env
 
@@ -178,6 +196,37 @@ let is_int: string -> bool =
     true
   with
   | Failure _ -> false
+
+(** [int_lit t] returns [Some k] if [t] is an integer literal [k], or the
+    embedding [ofZ k] of an integer literal [k] in a ring. *)
+let int_lit : term -> term option = fun t ->
+  match unfold t with
+  | Symb s as k when is_int s.sym_name -> Some k
+  | t ->
+      match !sym_ofZ with
+      | None -> None
+      | Some ofz ->
+          match op_args ofz 1 t with
+          | Some [k] ->
+              begin match unfold k with
+              | Symb s as k when is_int s.sym_name -> Some k
+              | _ -> None
+              end
+          | _ -> None
+
+(** [ring_cst t] returns [Some c] if [t] is the zero or the unit of a ring,
+    [c] being the corresponding abstract expression. *)
+let ring_cst : term -> term option = fun t ->
+  let test sym abst =
+    match !sym, !abst with
+    | Some s, Some a -> begin
+        match op_args s 0 t with Some [] -> Some a | _ -> None
+      end
+    | _ -> None
+  in
+  match test sym_zero abst_zero with
+  | Some a -> Some a
+  | None -> test sym_one abst_one
 
 (** [abst_exp e] converts the term [e] into an abstract expression *)
 let abst_exp: (int -> term) -> term -> (term -> term) =
@@ -196,16 +245,22 @@ let abst_exp: (int -> term) -> term -> (term -> term) =
     | _, _, Some [a], _ ->
         let a' = abst_exp a in
         fun env -> unop !abst_opp (a' env)
-    | _, _, _, Some [Symb sl as l; r] when is_int sl.sym_name ->
+    | _, _, _, Some [l; r] when int_lit l <> None ->
+        let k = match int_lit l with Some k -> k | None -> assert false in
         let r' = as_int (get_var r) in
-        fun _env -> binop !abst_lmul l r'
-    | _, _, _, Some [l; Symb sr as r] when is_int sr.sym_name ->
+        fun _env -> binop !abst_lmul k r'
+    | _, _, _, Some [l; r] when int_lit r <> None ->
+        let k = match int_lit r with Some k -> k | None -> assert false in
         let l' = as_int (get_var l) in
-        fun _env -> binop !abst_rmul l' r
+        fun _env -> binop !abst_rmul l' k
     | _ ->
+    match int_lit e with
+    | Some c -> fun _env -> unop !abst_cst c
+    | None ->
+    match ring_cst e with
+    | Some c -> fun _env -> c
+    | None ->
     match e with
-    | Symb sc as c when is_int sc.sym_name ->
-        fun _env -> unop !abst_cst c
     | Symb _ as s -> begin (* non utilisé? *)
       try
         let c = as_int (Print.int_of_term s) in

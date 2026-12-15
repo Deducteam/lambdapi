@@ -6,8 +6,8 @@ require tests.OK.Z as Int;
    by reflection.
 
    Variables are numbered by (non-negative) integers.
-   Normal forms are sparse lists of monomials `pcons k i p` (coefficient k
-   in the ring, index i of the variable), ended by `pnil` or by a constant
+   Normal forms are sparse lists of monomials `pcons k i p` (integer
+   coefficient k, index i of the variable), ended by `pnil` or by a constant
    `pcst k`, with the invariant
 
      (I1) every coefficient k, and the constant k of pcst k, is non-zero,
@@ -19,12 +19,16 @@ require tests.OK.Z as Int;
    invariant is only needed for this completeness; the soundness lemmas below
    do not use it.
 
-   The indices of the variables are in ℤ (module tests.OK.Z, imported as Int
-   and not opened, so that its notations do not clash with those of ORing).
-   The arithmetic lemmas used below are in tests.OK.ORing.
+   The coefficients and the indices are integers of tests.OK.Z (imported as
+   Int and not opened, so that its notations do not clash with those of
+   ORing): normal forms and expressions do not depend on the ring, and the
+   normalisation and the tests on normal forms compute in ℤ, whatever the
+   ring. Only the evaluation depends on the ring, the coefficient k being
+   interpreted as ofZ k (k times the unit). The arithmetic lemmas used below
+   are in tests.OK.ORing.
 
    The file is organised as follows:
-     1. boolean equalities
+     1. boolean equality on ℤ
      2. the abstract model: normal forms, operations, evaluation, soundness
      3. the syntax of expressions, normalisation and its soundness
      4. the builtins of the tactic lia_simpl
@@ -33,7 +37,7 @@ require tests.OK.Z as Int;
    tests.OK.simpl_test.                                                    */
 
 /* ------------------------------------------------------------------------
-   1. Boolean equalities
+   1. Boolean equality on ℤ
    ------------------------------------------------------------------------ */
 
 opaque symbol isEq_Eq c : π (istrue (isEq c) ⇒ c = Eq) ≔
@@ -44,19 +48,9 @@ begin
   { assume h; apply ⊥ₑ h }
 end;
 
-// on the ring
-symbol eqR [R : Set] [r : ORing R] (a b : τ R) ≔ isEq (a ≐ b);
+symbol eqZ (a b : Int.ℤ) ≔ isEq (Int.≐ a b);
 
-opaque symbol eqR_sound [R : Set] [r : ORing R] (a b : τ R) :
-  π (istrue (eqR a b)) → π (a = b) ≔
-begin
-  assume R r a b h; apply ≐_decides a b; apply isEq_Eq (a ≐ b) h
-end;
-
-// on the indices
-symbol eqI (a b : Int.ℤ) ≔ isEq (Int.≐ a b);
-
-opaque symbol eqI_sound a b : π (istrue (eqI a b)) → π (a = b) ≔
+opaque symbol eqZ_sound a b : π (istrue (eqZ a b)) → π (a = b) ≔
 begin
   assume a b h; apply Int.≐_decides a b; apply isEq_Eq (Int.≐ a b) h
 end;
@@ -77,176 +71,163 @@ with @nth $R $r (econs $x $ρ) $i
   ↪ case_Comp (Int.≐ $i 0) $x (@zero $R $r) (@nth $R $r $ρ (Int.- $i 1));
 
 // Normal forms: pcons k i p is k * x_i + p, pcst k is the constant k
-(R: Set) inductive Poly : TYPE ≔
-| pnil : Poly R
-| pcst : τ R → Poly R
-| pcons : τ R → Int.ℤ → Poly R → Poly R;
+inductive Poly : TYPE ≔
+| pnil : Poly
+| pcst : Int.ℤ → Poly
+| pcons : Int.ℤ → Int.ℤ → Poly → Poly;
 
-symbol poly : Set → Set;
-rule τ (poly $R) ↪ Poly $R;
+symbol poly : Set;
+rule τ poly ↪ Poly;
 
 // cstNZ k: the constant k, pnil if k = 0 (keeps I1)
-symbol cstC [R : Set] : Comp → τ R → Poly R;
-rule cstC Eq _ ↪ pnil
-with cstC Lt $k ↪ pcst $k
-with cstC Gt $k ↪ pcst $k;
-
-symbol cstNZ [R : Set] [r : ORing R] (k : τ R) : Poly R ≔ cstC (k ≐ zero) k;
+symbol cstNZ : Int.ℤ → Poly;
+rule cstNZ Int.Z0 ↪ pnil
+with cstNZ (Int.Zpos $k) ↪ pcst (Int.Zpos $k)
+with cstNZ (Int.Zneg $k) ↪ pcst (Int.Zneg $k);
 
 // consNZ k i p: pcons k i p, unless k = 0 (keeps I1)
-symbol consC [R : Set] : Comp → τ R → Int.ℤ → Poly R → Poly R;
-rule consC Eq _ _ $p ↪ $p
-with consC Lt $k $i $p ↪ pcons $k $i $p
-with consC Gt $k $i $p ↪ pcons $k $i $p;
-
-symbol consNZ [R : Set] [r : ORing R] (k : τ R) (i : Int.ℤ) (p : Poly R)
-  : Poly R ≔ consC (k ≐ zero) k i p;
+symbol consNZ : Int.ℤ → Int.ℤ → Poly → Poly;
+rule consNZ Int.Z0 _ $p ↪ $p
+with consNZ (Int.Zpos $k) $i $p ↪ pcons (Int.Zpos $k) $i $p
+with consNZ (Int.Zneg $k) $i $p ↪ pcons (Int.Zneg $k) $i $p;
 
 // mono k i: the monomial k * x_i
-symbol mono [R : Set] [r : ORing R] (k : τ R) (i : Int.ℤ) : Poly R ≔
-  consNZ k i pnil;
+symbol mono (k i : Int.ℤ) : Poly ≔ consNZ k i pnil;
 
 // addP: merge of two sorted lists, adding the coefficients of equal indices
 // and the constants, dropping the null ones; the constant stays at the end
 // (keeps I1 and I2)
-symbol addP [R : Set] [r : ORing R] : Poly R → Poly R → Poly R;
-symbol addM [R : Set] [r : ORing R] :
-  Comp → τ R → Int.ℤ → Poly R → τ R → Int.ℤ → Poly R → Poly R;
-rule @addP $R $r pnil $q ↪ $q
-with @addP $R $r (pcst $a) pnil ↪ pcst $a
-with @addP $R $r (pcst $a) (pcst $b) ↪ @cstNZ $R $r (@+ $R $r $a $b)
-with @addP $R $r (pcst $a) (pcons $b $j $q)
-  ↪ pcons $b $j (@addP $R $r (pcst $a) $q)
-with @addP $R $r (pcons $a $i $p) pnil ↪ pcons $a $i $p
-with @addP $R $r (pcons $a $i $p) (pcst $b)
-  ↪ pcons $a $i (@addP $R $r $p (pcst $b))
-with @addP $R $r (pcons $a $i $p) (pcons $b $j $q)
-  ↪ @addM $R $r (Int.≐ $i $j) $a $i $p $b $j $q
-with @addM $R $r Eq $a $i $p $b _ $q
-  ↪ @consNZ $R $r (@+ $R $r $a $b) $i (@addP $R $r $p $q)
-with @addM $R $r Lt $a $i $p $b $j $q
-  ↪ pcons $a $i (@addP $R $r $p (pcons $b $j $q))
-with @addM $R $r Gt $a $i $p $b $j $q
-  ↪ pcons $b $j (@addP $R $r (pcons $a $i $p) $q);
+symbol addP : Poly → Poly → Poly;
+symbol addM : Comp → Int.ℤ → Int.ℤ → Poly → Int.ℤ → Int.ℤ → Poly → Poly;
+rule addP pnil $q ↪ $q
+with addP (pcst $a) pnil ↪ pcst $a
+with addP (pcst $a) (pcst $b) ↪ cstNZ (Int.+ $a $b)
+with addP (pcst $a) (pcons $b $j $q) ↪ pcons $b $j (addP (pcst $a) $q)
+with addP (pcons $a $i $p) pnil ↪ pcons $a $i $p
+with addP (pcons $a $i $p) (pcst $b) ↪ pcons $a $i (addP $p (pcst $b))
+with addP (pcons $a $i $p) (pcons $b $j $q) ↪ addM (Int.≐ $i $j) $a $i $p $b $j $q
+with addM Eq $a $i $p $b _ $q ↪ consNZ (Int.+ $a $b) $i (addP $p $q)
+with addM Lt $a $i $p $b $j $q ↪ pcons $a $i (addP $p (pcons $b $j $q))
+with addM Gt $a $i $p $b $j $q ↪ pcons $b $j (addP (pcons $a $i $p) $q);
 
 // Structural (boolean) equality of normal forms
-symbol eqP [R : Set] [r : ORing R] : Poly R → Poly R → 𝔹;
-rule @eqP _ _ pnil pnil ↪ true
-with @eqP _ _ pnil (pcst _) ↪ false
-with @eqP _ _ pnil (pcons _ _ _) ↪ false
-with @eqP _ _ (pcst _) pnil ↪ false
-with @eqP $R $r (pcst $a) (pcst $b) ↪ @eqR $R $r $a $b
-with @eqP _ _ (pcst _) (pcons _ _ _) ↪ false
-with @eqP _ _ (pcons _ _ _) pnil ↪ false
-with @eqP _ _ (pcons _ _ _) (pcst _) ↪ false
-with @eqP $R $r (pcons $a $i $p) (pcons $b $j $q)
-  ↪ @eqR $R $r $a $b and (eqI $i $j and @eqP $R $r $p $q);
+symbol eqP : Poly → Poly → 𝔹;
+rule eqP pnil pnil ↪ true
+with eqP pnil (pcst _) ↪ false
+with eqP pnil (pcons _ _ _) ↪ false
+with eqP (pcst _) pnil ↪ false
+with eqP (pcst $a) (pcst $b) ↪ eqZ $a $b
+with eqP (pcst _) (pcons _ _ _) ↪ false
+with eqP (pcons _ _ _) pnil ↪ false
+with eqP (pcons _ _ _) (pcst _) ↪ false
+with eqP (pcons $a $i $p) (pcons $b $j $q) ↪ eqZ $a $b and (eqZ $i $j and eqP $p $q);
 
-// Evaluation
-symbol evalP [R : Set] [r : ORing R] : Env R → Poly R → τ R;
+// Evaluation in a ring
+symbol evalP [R : Set] [r : ORing R] : Env R → Poly → τ R;
 rule @evalP $R $r _ pnil ↪ @zero $R $r
-with @evalP _ _ _ (pcst $k) ↪ $k
+with @evalP $R $r _ (pcst $k) ↪ @ofZ $R $r $k
 with @evalP $R $r $ρ (pcons $k $i $p)
-  ↪ @+ $R $r (@* $R $r $k (@nth $R $r $ρ $i)) (@evalP $R $r $ρ $p);
+  ↪ @+ $R $r (@* $R $r (@ofZ $R $r $k) (@nth $R $r $ρ $i)) (@evalP $R $r $ρ $p);
 
 // Soundness of the operations of the model
 
-opaque symbol cstNZ_sound [R : Set] [r : ORing R] (ρ : Env R) (k : τ R) :
-  π (evalP ρ (cstNZ k) = k) ≔
+opaque symbol cstNZ_sound [R : Set] [r : ORing R] (ρ : Env R) (k : Int.ℤ) :
+  π (evalP ρ (cstNZ k) = ofZ k) ≔
 begin
-  assume R r ρ k;
-  refine ind_Comp (λ c, (k ≐ zero) = c ⇒ evalP ρ (cstC c k) = k)
-           _ _ _ (k ≐ zero) (eq_refl (k ≐ zero))
-  { assume h; symmetry; apply ≐_decides k zero h }
-  { assume h; reflexivity }
-  { assume h; reflexivity }
+  assume R r ρ;
+  induction
+  { symmetry; apply @ofZ_0 R r }
+  { assume k; reflexivity }
+  { assume k; reflexivity }
 end;
 
-opaque symbol consNZ_sound [R : Set] [r : ORing R] (ρ : Env R) (k : τ R)
-  (i : Int.ℤ) (p : Poly R) :
-  π (evalP ρ (consNZ k i p) = k * nth ρ i + evalP ρ p) ≔
+opaque symbol consNZ_sound [R : Set] [r : ORing R] (ρ : Env R) (k i : Int.ℤ)
+  (p : Poly) : π (evalP ρ (consNZ k i p) = ofZ k * nth ρ i + evalP ρ p) ≔
 begin
-  assume R r ρ k i p;
-  refine ind_Comp (λ c, (k ≐ zero) = c ⇒
-                        evalP ρ (consC c k i p) = k * nth ρ i + evalP ρ p)
-           _ _ _ (k ≐ zero) (eq_refl (k ≐ zero))
-  { assume h; rewrite ≐_decides k zero h; rewrite *_0_l; symmetry; apply 0_+ }
-  { assume h; reflexivity }
-  { assume h; reflexivity }
+  assume R r ρ;
+  induction
+  { assume i p; rewrite @ofZ_0 R r; rewrite *_0_l (nth ρ i); symmetry;
+    apply 0_+ (evalP ρ p) }
+  { assume k i p; reflexivity }
+  { assume k i p; reflexivity }
 end;
 
-opaque symbol mono_sound [R : Set] [r : ORing R] (ρ : Env R) (k : τ R)
-  (i : Int.ℤ) : π (evalP ρ (mono k i) = k * nth ρ i) ≔
+opaque symbol mono_sound [R : Set] [r : ORing R] (ρ : Env R) (k i : Int.ℤ) :
+  π (evalP ρ (mono k i) = ofZ k * nth ρ i) ≔
 begin
   assume R r ρ k i;
-  have e: π (evalP ρ (consNZ k i pnil) = k * nth ρ i)
-  { rewrite consNZ_sound ρ k i pnil; apply +_0 };
+  have e: π (evalP ρ (consNZ k i pnil) = ofZ k * nth ρ i)
+  { rewrite consNZ_sound ρ k i pnil; apply +_0 (ofZ k * nth ρ i) };
   refine e
 end;
 
-opaque symbol addP_sound [R : Set] [r : ORing R] (ρ : Env R) (p q : Poly R) :
+opaque symbol addP_sound [R : Set] [r : ORing R] (ρ : Env R) (p q : Poly) :
   π (evalP ρ (addP p q) = evalP ρ p + evalP ρ q) ≔
 begin
   assume R r ρ;
   induction
   // pnil
-  { assume q; symmetry; apply 0_+ }
+  { assume q; symmetry; apply 0_+ (evalP ρ q) }
   // pcst a
   { assume a;
     induction
     // pnil
-    { symmetry; apply +_0 }
+    { symmetry; apply +_0 (ofZ a) }
     // pcst b
-    { assume b; apply cstNZ_sound ρ (a + b) }
+    { assume b;
+      have e: π (evalP ρ (cstNZ (Int.+ a b)) = ofZ a + ofZ b)
+      { rewrite cstNZ_sound ρ (Int.+ a b); apply ofZ_add a b };
+      refine e }
     // pcons b j q
     { assume b j q ihq;
-      have e: π (b * nth ρ j + evalP ρ (addP (pcst a) q)
-                 = a + (b * nth ρ j + evalP ρ q))
-      { rewrite ihq; apply +_left_comm (b * nth ρ j) a (evalP ρ q) };
+      have e: π (ofZ b * nth ρ j + evalP ρ (addP (pcst a) q)
+                 = ofZ a + (ofZ b * nth ρ j + evalP ρ q))
+      { rewrite ihq; apply +_left_comm (ofZ b * nth ρ j) (ofZ a) (evalP ρ q) };
       refine e } }
   // pcons a i p
   { assume a i p ih;
     induction
     // pnil
-    { symmetry; apply +_0 }
+    { symmetry; apply +_0 (ofZ a * nth ρ i + evalP ρ p) }
     // pcst b
     { assume b;
-      have e: π (a * nth ρ i + evalP ρ (addP p (pcst b))
-                 = (a * nth ρ i + evalP ρ p) + b)
-      { rewrite ih (pcst b); symmetry; apply +_assoc (a * nth ρ i) (evalP ρ p) b };
+      have e: π (ofZ a * nth ρ i + evalP ρ (addP p (pcst b))
+                 = (ofZ a * nth ρ i + evalP ρ p) + ofZ b)
+      { rewrite ih (pcst b); symmetry;
+        apply +_assoc (ofZ a * nth ρ i) (evalP ρ p) (ofZ b) };
       refine e }
     // pcons b j q
     { assume b j q ihq;
       refine ind_Comp
         (λ c, (Int.≐ i j) = c ⇒ evalP ρ (addM c a i p b j q)
-                             = (a * nth ρ i + evalP ρ p) + (b * nth ρ j + evalP ρ q))
+                 = (ofZ a * nth ρ i + evalP ρ p) + (ofZ b * nth ρ j + evalP ρ q))
         _ _ _ (Int.≐ i j) (eq_refl (Int.≐ i j))
       // Eq: same variable
       { assume h; rewrite left Int.≐_decides i j h;
-        have e: π (evalP ρ (consNZ (a + b) i (addP p q))
-                   = (a * nth ρ i + evalP ρ p) + (b * nth ρ i + evalP ρ q))
-        { rewrite consNZ_sound ρ (a + b) i (addP p q); rewrite ih q;
-          rewrite *_distr_r;
-          apply add4 (a * nth ρ i) (b * nth ρ i) (evalP ρ p) (evalP ρ q) };
+        have e: π (evalP ρ (consNZ (Int.+ a b) i (addP p q))
+                   = (ofZ a * nth ρ i + evalP ρ p) + (ofZ b * nth ρ i + evalP ρ q))
+        { rewrite consNZ_sound ρ (Int.+ a b) i (addP p q); rewrite ih q;
+          rewrite ofZ_add a b; rewrite *_distr_r (ofZ a) (ofZ b) (nth ρ i);
+          apply add4 (ofZ a * nth ρ i) (ofZ b * nth ρ i) (evalP ρ p) (evalP ρ q) };
         refine e }
       // Lt
       { assume h;
-        have e: π (a * nth ρ i + evalP ρ (addP p (pcons b j q))
-                   = (a * nth ρ i + evalP ρ p) + (b * nth ρ j + evalP ρ q))
+        have e: π (ofZ a * nth ρ i + evalP ρ (addP p (pcons b j q))
+                   = (ofZ a * nth ρ i + evalP ρ p) + (ofZ b * nth ρ j + evalP ρ q))
         { rewrite ih (pcons b j q);
           symmetry;
-          apply +_assoc (a * nth ρ i) (evalP ρ p) (b * nth ρ j + evalP ρ q) };
+          apply +_assoc (ofZ a * nth ρ i) (evalP ρ p) (ofZ b * nth ρ j + evalP ρ q) };
         refine e }
       // Gt
       { assume h;
-        have e: π (b * nth ρ j + evalP ρ (addP (pcons a i p) q)
-                   = (a * nth ρ i + evalP ρ p) + (b * nth ρ j + evalP ρ q))
+        have e: π (ofZ b * nth ρ j + evalP ρ (addP (pcons a i p) q)
+                   = (ofZ a * nth ρ i + evalP ρ p) + (ofZ b * nth ρ j + evalP ρ q))
         { rewrite ihq;
-          apply +_left_comm (b * nth ρ j) (a * nth ρ i + evalP ρ p) (evalP ρ q) };
+          apply +_left_comm (ofZ b * nth ρ j) (ofZ a * nth ρ i + evalP ρ p) (evalP ρ q) };
         refine e } } }
 end;
 
-opaque symbol eqP_sound [R : Set] [r : ORing R] (ρ : Env R) (p q : Poly R) :
+opaque symbol eqP_sound [R : Set] [r : ORing R] (ρ : Env R) (p q : Poly) :
   π (istrue (eqP p q)) → π (evalP ρ p = evalP ρ q) ≔
 begin
   assume R r ρ;
@@ -260,7 +241,9 @@ begin
   { assume a;
     induction
     { assume h; apply ⊥ₑ h }
-    { assume b h; apply eqR_sound a b h }
+    { assume b h;
+      have e: π (ofZ a = ofZ b) { rewrite eqZ_sound a b h; reflexivity };
+      refine e }
     { assume b j q ihq h; apply ⊥ₑ h } }
   // pcons a i p
   { assume a i p ih;
@@ -268,14 +251,14 @@ begin
     { assume h; apply ⊥ₑ h }
     { assume b h; apply ⊥ₑ h }
     { assume b j q ihq h;
-      have hab: π (istrue (eqR a b))
-      { apply @andₑ₁ (eqR a b) (eqI i j and eqP p q) h };
-      have hr: π (istrue (eqI i j and eqP p q))
-      { apply @andₑ₂ (eqR a b) (eqI i j and eqP p q) h };
-      have e: π (a * nth ρ i + evalP ρ p = b * nth ρ j + evalP ρ q)
-      { rewrite eqR_sound a b hab;
-        rewrite eqI_sound i j (@andₑ₁ (eqI i j) (eqP p q) hr);
-        rewrite ih q (@andₑ₂ (eqI i j) (eqP p q) hr);
+      have hab: π (istrue (eqZ a b))
+      { apply @andₑ₁ (eqZ a b) (eqZ i j and eqP p q) h };
+      have hr: π (istrue (eqZ i j and eqP p q))
+      { apply @andₑ₂ (eqZ a b) (eqZ i j and eqP p q) h };
+      have e: π (ofZ a * nth ρ i + evalP ρ p = ofZ b * nth ρ j + evalP ρ q)
+      { rewrite eqZ_sound a b hab;
+        rewrite eqZ_sound i j (@andₑ₁ (eqZ i j) (eqP p q) hr);
+        rewrite ih q (@andₑ₂ (eqZ i j) (eqP p q) hr);
         reflexivity };
       refine e } }
 end;
@@ -284,108 +267,135 @@ end;
    3. Expressions, normalisation and its soundness
    ------------------------------------------------------------------------ */
 
-(R: Set) inductive Coeff: TYPE ≔
-  CNone: Coeff R
-| CLeft: τ R → Coeff R
-| CRight: τ R → Coeff R;
+inductive Coeff: TYPE ≔
+  CNone: Coeff
+| CLeft: Int.ℤ → Coeff
+| CRight: Int.ℤ → Coeff;
 
-(R: Set) inductive AbsR : TYPE ≔
-| AbsAdd: AbsR R → AbsR R → AbsR R
-| AbsSub: AbsR R → AbsR R → AbsR R
-| AbsOpp: AbsR R → AbsR R
-| AbsExp: Coeff R → Int.ℤ → AbsR R  // abstracted expression
-| AbsCst: τ R → AbsR R;   // constant
+inductive AbsZ : TYPE ≔
+| AbsAdd: AbsZ → AbsZ → AbsZ
+| AbsSub: AbsZ → AbsZ → AbsZ
+| AbsOpp: AbsZ → AbsZ
+| AbsExp: Coeff → Int.ℤ → AbsZ  // abstracted expression
+| AbsCst: Int.ℤ → AbsZ   // constant ofZ k
+| AbsZero: AbsZ          // zero of the ring
+| AbsOne: AbsZ;          // unit of the ring
 
-symbol absR : Set → Set;
-rule τ (absR $R) ↪ AbsR $R;
+symbol absZ : Set;
+rule τ absZ ↪ AbsZ;
 
-symbol cmul [R : Set] [r : ORing R] : τ R → Coeff R → τ R;
-rule @cmul _ _ $k CNone ↪ $k
-with @cmul $R $r $k (CLeft $k') ↪ @* $R $r $k $k'
-with @cmul $R $r $k (CRight $k') ↪ @* $R $r $k $k';
+symbol cmul : Int.ℤ → Coeff → Int.ℤ;
+rule cmul $k CNone ↪ $k
+with cmul $k (CLeft $k') ↪ Int.* $k $k'
+with cmul $k (CRight $k') ↪ Int.* $k $k';
 
-/* Unlike in tests.OK.lia, mul has no special rule for k = 0: the null
-   coefficients are anyway removed by cstNZ and consNZ. */
-symbol mul [R : Set] [r : ORing R] : τ R → AbsR R → Poly R;
-rule @mul $R $r $k (AbsAdd $e1 $e2)
-  ↪ @addP $R $r (@mul $R $r $k $e1) (@mul $R $r $k $e2)
-with @mul $R $r $k (AbsSub $e1 $e2)
-  ↪ @addP $R $r (@mul $R $r $k $e1) (@mul $R $r (@— $R $r $k) $e2)
-with @mul $R $r $k (AbsOpp $e) ↪ @mul $R $r (@— $R $r $k) $e
-with @mul $R $r $k (AbsCst $k') ↪ @cstNZ $R $r (@* $R $r $k $k')
-with @mul $R $r $k (AbsExp $c $e) ↪ @mono $R $r (@cmul $R $r $k $c) $e;
+/* Unlike in the first version of this file, mul has no special rule for
+   k = 0: the null coefficients are anyway removed by cstNZ and consNZ. */
+symbol mul : Int.ℤ → AbsZ → Poly;
+rule mul $k (AbsAdd $e1 $e2) ↪ addP (mul $k $e1) (mul $k $e2)
+with mul $k (AbsSub $e1 $e2) ↪ addP (mul $k $e1) (mul (Int.— $k) $e2)
+with mul $k (AbsOpp $e) ↪ mul (Int.— $k) $e
+with mul $k (AbsCst $k') ↪ cstNZ (Int.* $k $k')
+with mul $k (AbsExp $c $e) ↪ mono (cmul $k $c) $e
+with mul _ AbsZero ↪ pnil
+with mul $k AbsOne ↪ cstNZ $k;
 
-symbol norm [R : Set] [r : ORing R] (e: AbsR R): Poly R ≔ mul one e;
+symbol norm (e : AbsZ) : Poly ≔ mul 1 e;
 
-// Interpretation of expressions in an environment ρ
-symbol toR [R : Set] [r : ORing R] : Env R → AbsR R → τ R;
+// Interpretation of expressions in a ring, in an environment ρ
+symbol toR [R : Set] [r : ORing R] : Env R → AbsZ → τ R;
 rule @toR $R $r $ρ (AbsAdd $e1 $e2)
   ↪ @+ $R $r (@toR $R $r $ρ $e1) (@toR $R $r $ρ $e2)
 with @toR $R $r $ρ (AbsSub $e1 $e2)
   ↪ @- $R $r (@toR $R $r $ρ $e1) (@toR $R $r $ρ $e2)
 with @toR $R $r $ρ (AbsOpp $e) ↪ @— $R $r (@toR $R $r $ρ $e)
-with @toR _ _ _ (AbsCst $k) ↪ $k
+with @toR $R $r _ (AbsCst $k) ↪ @ofZ $R $r $k
 with @toR $R $r $ρ (AbsExp CNone $n) ↪ @nth $R $r $ρ $n
-with @toR $R $r $ρ (AbsExp (CLeft $k) $n) ↪ @* $R $r $k (@nth $R $r $ρ $n)
-with @toR $R $r $ρ (AbsExp (CRight $k) $n) ↪ @* $R $r (@nth $R $r $ρ $n) $k;
+with @toR $R $r $ρ (AbsExp (CLeft $k) $n)
+  ↪ @* $R $r (@ofZ $R $r $k) (@nth $R $r $ρ $n)
+with @toR $R $r $ρ (AbsExp (CRight $k) $n)
+  ↪ @* $R $r (@nth $R $r $ρ $n) (@ofZ $R $r $k)
+with @toR $R $r _ AbsZero ↪ @zero $R $r
+with @toR $R $r _ AbsOne ↪ @one $R $r;
 
 // Soundness of mul
 
-opaque symbol cmul_toR [R : Set] [r : ORing R] (ρ : Env R) (k : τ R)
-  (c : Coeff R) (n : Int.ℤ) :
-  π (cmul k c * nth ρ n = k * toR ρ (AbsExp c n)) ≔
+opaque symbol cmul_toR [R : Set] [r : ORing R] (ρ : Env R) (k : Int.ℤ)
+  (c : Coeff) (n : Int.ℤ) :
+  π (ofZ (cmul k c) * nth ρ n = ofZ k * toR ρ (AbsExp c n)) ≔
 begin
   assume R r ρ k;
   induction
   { assume n; reflexivity }
-  { assume k' n; apply *_assoc k k' (nth ρ n) }
   { assume k' n;
-    have e: π ((k * k') * nth ρ n = k * (nth ρ n * k'))
-    { rewrite *_assoc; rewrite *_com k' (nth ρ n); reflexivity };
+    have e: π (ofZ (Int.* k k') * nth ρ n = ofZ k * (ofZ k' * nth ρ n))
+    { rewrite ofZ_mul k k'; apply *_assoc (ofZ k) (ofZ k') (nth ρ n) };
+    refine e }
+  { assume k' n;
+    have e: π (ofZ (Int.* k k') * nth ρ n = ofZ k * (nth ρ n * ofZ k'))
+    { rewrite ofZ_mul k k'; rewrite *_assoc (ofZ k) (ofZ k') (nth ρ n);
+      rewrite *_com (ofZ k') (nth ρ n); reflexivity };
     refine e }
 end;
 
-opaque symbol mul_sound [R : Set] [r : ORing R] (ρ : Env R) (e : AbsR R)
-  (k : τ R) : π (evalP ρ (mul k e) = k * toR ρ e) ≔
+opaque symbol mul_sound [R : Set] [r : ORing R] (ρ : Env R) (e : AbsZ)
+  (k : Int.ℤ) : π (evalP ρ (mul k e) = ofZ k * toR ρ e) ≔
 begin
   assume R r ρ;
   induction
   // AbsAdd
   { assume e1 h1 e2 h2 k;
-    have e: π (evalP ρ (addP (mul k e1) (mul k e2)) = k * (toR ρ e1 + toR ρ e2))
-    { rewrite addP_sound; rewrite h1 k; rewrite h2 k; symmetry;
-      apply *_distr_l k (toR ρ e1) (toR ρ e2) };
+    have e: π (evalP ρ (addP (mul k e1) (mul k e2))
+               = ofZ k * (toR ρ e1 + toR ρ e2))
+    { rewrite addP_sound ρ (mul k e1) (mul k e2); rewrite h1 k; rewrite h2 k;
+      symmetry; apply *_distr_l (ofZ k) (toR ρ e1) (toR ρ e2) };
     refine e }
   // AbsSub
   { assume e1 h1 e2 h2 k;
-    have e: π (evalP ρ (addP (mul k e1) (mul (— k) e2))
-               = k * (toR ρ e1 - toR ρ e2))
-    { rewrite addP_sound; rewrite h1 k; rewrite h2 (— k); rewrite -_def;
-      rewrite *_distr_l; rewrite left neg_mul_l; rewrite neg_mul_r; reflexivity };
+    have e: π (evalP ρ (addP (mul k e1) (mul (Int.— k) e2))
+               = ofZ k * (toR ρ e1 - toR ρ e2))
+    { rewrite addP_sound ρ (mul k e1) (mul (Int.— k) e2);
+      rewrite h1 k; rewrite h2 (Int.— k); rewrite ofZ_opp k;
+      rewrite -_def (toR ρ e1) (toR ρ e2);
+      rewrite *_distr_l (ofZ k) (toR ρ e1) (— toR ρ e2);
+      rewrite left neg_mul_l (ofZ k) (toR ρ e2);
+      rewrite neg_mul_r (ofZ k) (toR ρ e2); reflexivity };
     refine e }
   // AbsOpp
   { assume e1 h1 k;
-    have e: π (evalP ρ (mul (— k) e1) = k * — toR ρ e1)
-    { rewrite h1 (— k); rewrite left neg_mul_l; apply neg_mul_r k (toR ρ e1) };
+    have e: π (evalP ρ (mul (Int.— k) e1) = ofZ k * — toR ρ e1)
+    { rewrite h1 (Int.— k); rewrite ofZ_opp k;
+      rewrite left neg_mul_l (ofZ k) (toR ρ e1);
+      apply neg_mul_r (ofZ k) (toR ρ e1) };
     refine e }
   // AbsExp
   { assume c n k;
-    have e: π (evalP ρ (mono (cmul k c) n) = k * toR ρ (AbsExp c n))
-    { rewrite mono_sound; apply cmul_toR ρ k c n };
+    have e: π (evalP ρ (mono (cmul k c) n) = ofZ k * toR ρ (AbsExp c n))
+    { rewrite mono_sound ρ (cmul k c) n; apply cmul_toR ρ k c n };
     refine e }
   // AbsCst
-  { assume c k; apply cstNZ_sound ρ (k * c) }
+  { assume c k;
+    have e: π (evalP ρ (cstNZ (Int.* k c)) = ofZ k * ofZ c)
+    { rewrite cstNZ_sound ρ (Int.* k c); apply ofZ_mul k c };
+    refine e }
+  // AbsZero
+  { assume k; symmetry; apply *_0_r (ofZ k) }
+  // AbsOne
+  { assume k;
+    have e: π (evalP ρ (cstNZ k) = ofZ k * one)
+    { rewrite *_1 (ofZ k); apply cstNZ_sound ρ k };
+    refine e }
 end;
 
-opaque symbol norm_sound [R : Set] [r : ORing R] (ρ : Env R) (e : AbsR R) :
+opaque symbol norm_sound [R : Set] [r : ORing R] (ρ : Env R) (e : AbsZ) :
   π (evalP ρ (norm e) = toR ρ e) ≔
 begin
   assume R r ρ e;
-  have h: π (evalP ρ (mul one e) = one * toR ρ e) { apply mul_sound ρ e one };
-  rewrite left *_one_l (toR ρ e); refine h
+  have h: π (evalP ρ (mul 1 e) = ofZ 1 * toR ρ e) { apply mul_sound ρ e 1 };
+  rewrite left *_one_l (toR ρ e); rewrite left @ofZ_1 R r; refine h
 end;
 
-opaque symbol lia_eq [R : Set] [r : ORing R] (ρ: Env R) (e1 e2: AbsR R) :
+opaque symbol lia_eq [R : Set] [r : ORing R] (ρ : Env R) (e1 e2 : AbsZ) :
   π (istrue (eqP (norm e1) (norm e2))) → π (toR ρ e1 = toR ρ e2) ≔
 begin
   assume R r ρ e1 e2 h;
@@ -394,49 +404,49 @@ begin
   apply eqP_sound ρ (norm e1) (norm e2) h
 end;
 
-// Sign tests on normal forms
+// Sign tests on normal forms (computed in ℤ)
 
-symbol pLe [R : Set] [r : ORing R] : Poly R → 𝔹;
-rule @pLe _ _ pnil ↪ true
-with @pLe $R $r (pcst $k) ↪ isLe (@≐ $R $r $k (@zero $R $r))
-with @pLe _ _ (pcons _ _ _) ↪ false;
+symbol pLe : Poly → 𝔹;
+rule pLe pnil ↪ true
+with pLe (pcst $k) ↪ isLe (Int.≐ $k 0)
+with pLe (pcons _ _ _) ↪ false;
 
-symbol pGe [R : Set] [r : ORing R] : Poly R → 𝔹;
-rule @pGe _ _ pnil ↪ true
-with @pGe $R $r (pcst $k) ↪ isLe (@≐ $R $r (@zero $R $r) $k)
-with @pGe _ _ (pcons _ _ _) ↪ false;
+symbol pGe : Poly → 𝔹;
+rule pGe pnil ↪ true
+with pGe (pcst $k) ↪ isLe (Int.≐ 0 $k)
+with pGe (pcons _ _ _) ↪ false;
 
-opaque symbol pGe_sound [R : Set] [r : ORing R] (ρ : Env R) (e : Poly R) :
+opaque symbol pGe_sound [R : Set] [r : ORing R] (ρ : Env R) (e : Poly) :
   π (istrue (pGe e)) → π (evalP ρ e ≥ zero) ≔
 begin
   assume R r ρ;
   induction
-  { assume h; simplify; rewrite ≐_refl zero; refine ⊤ᵢ }
-  { assume c h; refine h }
+  { assume h; simplify; rewrite ≐_refl (@zero R r); refine ⊤ᵢ }
+  { assume c h; refine ofZ_≤ c h }
   { assume x1 x2 x3 h1 h2; refine ⊥ₑ h2 }
 end;
 
-symbol pGt [R : Set] [r : ORing R] : Poly R → 𝔹;
-rule @pGt _ _ pnil ↪ false
-with @pGt $R $r (pcst $k) ↪ isLt (@≐ $R $r (@zero $R $r) $k)
-with @pGt _ _ (pcons _ _ _) ↪ false;
+symbol pGt : Poly → 𝔹;
+rule pGt pnil ↪ false
+with pGt (pcst $k) ↪ isLt (Int.≐ 0 $k)
+with pGt (pcons _ _ _) ↪ false;
 
-opaque symbol pGt_sound [R : Set] [r : ORing R] (ρ : Env R) (e : Poly R) :
+opaque symbol pGt_sound [R : Set] [r : ORing R] (ρ : Env R) (e : Poly) :
   π (istrue (pGt e)) → π (evalP ρ e > zero) ≔
 begin
   assume R r ρ;
   induction
   { assume h; refine ⊥ₑ h }
-  { assume c h; refine h }
+  { assume c h; refine ofZ_< c h }
   { assume x1 x2 x3 h1 h2; refine ⊥ₑ h2 }
 end;
 
-symbol pLt [R : Set] [r : ORing R] : Poly R → 𝔹;
-rule @pLt _ _ pnil ↪ false
-with @pLt $R $r (pcst $k) ↪ isLt (@≐ $R $r $k (@zero $R $r))
-with @pLt _ _ (pcons _ _ _) ↪ false;
+symbol pLt : Poly → 𝔹;
+rule pLt pnil ↪ false
+with pLt (pcst $k) ↪ isLt (Int.≐ $k 0)
+with pLt (pcons _ _ _) ↪ false;
 
-opaque symbol lia_le [R : Set] [r : ORing R] (ρ: Env R) (e1 e2: AbsR R) :
+opaque symbol lia_le [R : Set] [r : ORing R] (ρ : Env R) (e1 e2 : AbsZ) :
   π (istrue (pGe (norm (AbsSub e2 e1)))) → π (toR ρ e1 ≤ toR ρ e2) ≔
 begin
   assume R r ρ e1 e2 h;
@@ -446,7 +456,7 @@ begin
   refine pGe_sound ρ (norm (AbsSub e2 e1)) h
 end;
 
-opaque symbol lia_lt [R : Set] [r : ORing R] (ρ: Env R) (e1 e2: AbsR R) :
+opaque symbol lia_lt [R : Set] [r : ORing R] (ρ : Env R) (e1 e2 : AbsZ) :
   π (istrue (pGt (norm (AbsSub e2 e1)))) → π (toR ρ e1 < toR ρ e2) ≔
 begin
   assume R r ρ e1 e2 h;
@@ -456,7 +466,7 @@ begin
   refine pGt_sound ρ (norm (AbsSub e2 e1)) h
 end;
 
-opaque symbol lia_ge [R : Set] [r : ORing R] (ρ: Env R) (e1 e2: AbsR R) :
+opaque symbol lia_ge [R : Set] [r : ORing R] (ρ : Env R) (e1 e2 : AbsZ) :
   π (istrue (pGe (norm (AbsSub e1 e2)))) → π (toR ρ e1 ≥ toR ρ e2) ≔
 begin
   assume R r ρ e1 e2 h;
@@ -466,7 +476,7 @@ begin
   refine pGe_sound ρ (norm (AbsSub e1 e2)) h
 end;
 
-opaque symbol lia_gt [R : Set] [r : ORing R] (ρ: Env R) (e1 e2: AbsR R) :
+opaque symbol lia_gt [R : Set] [r : ORing R] (ρ : Env R) (e1 e2 : AbsZ) :
   π (istrue (pGt (norm (AbsSub e1 e2)))) → π (toR ρ e1 > toR ρ e2) ≔
 begin
   assume R r ρ e1 e2 h;
@@ -480,21 +490,25 @@ end;
    4. Builtins for the tactic lia_simpl
 
    The tactic recognises the generic operators applied to their implicit
-   arguments R and r, and passes R to the constructors (enil, econs, AbsAdd,
-   ...) and R, r to the lemmas lia_goal_*. The coefficients recognised by the
-   tactic are the integer literals of tests.OK.Z: it applies to rings whose
-   carrier is ℤ (see tests.OK.ZasORing). "zint_set" is not declared: the
-   carrier is not fixed.
+   arguments R and r, and passes R to the environment (enil, econs) and R, r
+   to the lemmas lia_goal_*. The coefficients and constants recognised by the
+   tactic are the terms ofZ k, and, when the carrier is ℤ (as in
+   tests.OK.ZasORing, where ofZ k reduces to k), the integer literals k of
+   tests.OK.Z. zero and one are also recognised as constants (AbsZero,
+   AbsOne), but not as coefficients. "zint_set" is not declared: the carrier is not fixed.
    ------------------------------------------------------------------------ */
 
-symbol abst_lmul [R : Set] (k : τ R) (e : Int.ℤ) : AbsR R ≔ AbsExp (CLeft k) e;
-symbol abst_rmul [R : Set] (e : Int.ℤ) (k : τ R) : AbsR R ≔ AbsExp (CRight k) e;
-symbol abst_var [R : Set] (e : Int.ℤ) : AbsR R ≔ AbsExp CNone e;
+symbol abst_lmul (k e : Int.ℤ) : AbsZ ≔ AbsExp (CLeft k) e;
+symbol abst_rmul (e k : Int.ℤ) : AbsZ ≔ AbsExp (CRight k) e;
+symbol abst_var (e : Int.ℤ) : AbsZ ≔ AbsExp CNone e;
 
 builtin "zadd" ≔ +;
 builtin "zsub" ≔ -;
 builtin "zmul" ≔ *;
 builtin "zopp" ≔ —;
+builtin "ring_ofZ" ≔ ofZ;
+builtin "ring_zero" ≔ zero;
+builtin "ring_one" ≔ one;
 
 builtin "abst_add" ≔ AbsAdd;
 builtin "abst_sub" ≔ AbsSub;
@@ -503,6 +517,8 @@ builtin "abst_lmul" ≔ abst_lmul;
 builtin "abst_rmul" ≔ abst_rmul;
 builtin "abst_opp" ≔ AbsOpp;
 builtin "abst_cst" ≔ AbsCst;
+builtin "abst_zero" ≔ AbsZero;
+builtin "abst_one" ≔ AbsOne;
 
 builtin "list_empty" ≔ enil;
 builtin "list_cons" ≔ econs;
