@@ -92,8 +92,8 @@ let check_path p = List.iter check_name p.elt
 (* In Lean, s and «s» are the same name (cf Init.Meta.Defs.lean)*)
 let lean_escape s =
   let s = (Escape.unescape s) in
-  if is_valid s then s 
-  else if String.is_substring "»" s then 
+  if is_valid s then s
+  else if String.is_substring "»" s then
     fatal_no_pos "\"%s\" cannot be translated into a Lean name." s
   else "«" ^ s ^ "»"
 
