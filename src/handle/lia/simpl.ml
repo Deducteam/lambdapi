@@ -263,7 +263,7 @@ let abst_exp: (int -> term) -> term -> (term -> term) =
     match e with
     | Symb _ as s -> begin (* non utilisé? *)
       try
-        let c = as_int (Print.int_of_term s) in
+        let c = ignore (Print.int_of_term s); s in
         fun _env -> unop !abst_cst c
       with Print.Not_a_nat ->
         let e' = as_int (get_var s) in
