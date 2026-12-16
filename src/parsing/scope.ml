@@ -73,9 +73,7 @@ type mode =
       { m_rhs_prv  : bool
       (** True if private symbols are allowed. *)
       ; m_rhs_data : (string, int) Hashtbl.t
-      (** Environment for variables that we know to be bound in the RHS. *)
-      ; mutable m_rhs_new_metas : problem
-      (** Metavariables generated during scoping. *) }
+      (** Environment for variables that we know to be bound in the RHS. *) }
   (** Scoping mode for rewriting rule right-hand sides. *)
   | M_URHS of
       { mutable m_urhs_vars_nb : int
@@ -629,8 +627,7 @@ let scope_rule :
             ; m_urhs_xvars = Hashtbl.create 7 }
     else
       M_RHS{ m_rhs_prv = is_private sym
-           ; m_rhs_data = lhs_indices
-           ; m_rhs_new_metas = new_problem() }
+           ; m_rhs_data = lhs_indices }
   in
   let rhs = scope ~find_sym 0 mode ss Env.empty p_rhs in
   let f i = try Hashtbl.find lhs_arities i with Not_found -> assert false in
