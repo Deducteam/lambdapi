@@ -498,7 +498,7 @@ let tactic_completions : completion_entry list = [
   { name = "eval"
   ; detail = "interpret a term as a tactic"
   ; documentation =
-    "`eval t` normalizes the term `t` and interprets the result as a \
+    "`eval t` head normalizes the term `t` and interprets the result as a \
    tactic expression built from the tactic builtins."
   ; snippet =
     "eval ${1:term}"
