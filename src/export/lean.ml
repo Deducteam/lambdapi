@@ -237,6 +237,8 @@ let arity_Set =
     match elt with
     | P_Iden(id,_) when is_Set id -> Some acc
     | P_Arro({elt=P_Iden(id,_);_}, v) when is_Set id -> aux (acc+1) v
+    | P_Prod(l,t) when (List.for_all (fun (_,a,_) -> is_typ_Set a)) l ->
+      aux (acc+nb_params l) t
     | _ -> raise Exit
   in
   fun t -> try aux 0 t with Exit -> None
