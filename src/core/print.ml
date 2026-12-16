@@ -164,6 +164,20 @@ let nat_of_term : term -> Z.t = fun t ->
     | _ -> raise Not_a_nat
   in nat Z.zero t
 
+let is_nat t =
+  match get_args t with
+  | Symb s, [] -> s == builtin "nat_zero"
+  | Symb s, [u] ->
+    let succ = builtin "nat_succ" in
+    s == succ &&
+    let rec aux t =
+      match get_args t with
+      | Symb s, [] -> s == builtin "nat_zero"
+      | Symb s, [u] when s == succ -> aux u
+      | _ -> false
+    in aux u
+  | _ -> false
+
 (** [pos_of_term t] converts a term into a positive number.
     @raise Not_a_nat if this is not possible. *)
 let pos_of_term : term -> Z.t = fun t ->
@@ -177,6 +191,20 @@ let pos_of_term : term -> Z.t = fun t ->
     | _ -> raise Not_a_nat
   in pos t
 
+let is_pos t =
+  match get_args t with
+  | Symb s, [] -> s == builtin "pos_one"
+  | Symb s, [u] ->
+    let dbl = builtin "pos_double" and suc_dbl = builtin "pos_succ_double" in
+    (s == dbl || s == suc_dbl) &&
+    let rec aux t =
+      match get_args t with
+      | Symb s, [] -> s == builtin "pos_one"
+      | Symb s, [u] when s == dbl || s == suc_dbl -> aux u
+      | _ -> false
+    in aux u
+  | _ -> false
+
 (** [int_of_term t] converts a term into an integer.
     @raise Not_a_nat if this is not possible. *)
 let int_of_term : term -> Z.t = fun t ->
@@ -188,6 +216,20 @@ let int_of_term : term -> Z.t = fun t ->
   | (Symb s,  []) when s == zero -> Z.zero
   | _ -> raise Not_a_nat
 
+let is_int t =
+  match get_args t with
+  | Symb s, [] -> s == builtin "int_zero"
+  | Symb s, [u] ->
+    let pos = builtin "int_positive" and neg = builtin "int_negative" in
+    (s == pos || s == neg) &&
+    let rec aux t =
+      match get_args t with
+      | Symb s, [] -> s == builtin "int_zero"
+      | Symb s, [u] when s == pos || s == neg -> aux u
+      | _ -> false
+    in aux u
+  | _ -> false
+
 (** [are_quant_args args] returns [true] iff [args] has only one argument
    that is an abstraction. *)
 let are_quant_args : term list -> bool = fun args ->
@@ -195,10 +237,26 @@ let are_quant_args : term list -> bool = fun args ->
   | [b] -> is_abst b
   | _ -> false
 
-let rec wrap idmap ppf t =
+let need_wrap t =
   match unfold t with
-  | Abst _ | LLet _ | Appl _ | Prod _ -> out ppf "(%a)" (term_in idmap) t
-  | _ -> term_in idmap ppf t
+  | Abst _ | LLet _ | Prod _ -> true
+  | Appl _ ->
+    begin match get_args t with
+    | Symb s, ts ->
+      begin match !(s.sym_nota) with
+      | Zero | IntZero | PosOne -> false
+      | Succ _ -> not (is_nat t)
+      | PosDouble | PosSuccDouble -> not (is_pos t)
+      | IntPos | IntNeg -> not (is_int t)
+      | _ -> !print_implicits || LibTerm.has_non_impl_arg s ts
+      end
+    | _ -> true
+    end
+  | _ -> false
+
+let rec wrap idmap ppf t =
+  if need_wrap t then out ppf "(%a)" (term_in idmap) t
+  else term_in idmap ppf t
 
 and arrow_lhs idmap ppf t =
   let h,_ = get_args t in
