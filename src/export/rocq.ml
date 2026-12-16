@@ -97,7 +97,7 @@ let is_valid s =
 
 (** Translation of terms. *)
 
-let add_params ctx ((ids,_,_) : p_params) =
+let add_params (ctx:StrSet.t) ((ids,_,_):p_params): StrSet.t =
   List.fold_left (Option.fold (fun ctx x -> StrSet.add x.elt ctx)) ctx ids
 
 (** [term ctx oc t] writes the translation of term t on oc.
@@ -183,10 +183,10 @@ and paren ctx oc t =
 
 (* The following functions now return the free variable context
    updated with the parameters it reads. *)
-and raw_params ctx oc ((ids,t,_) as x) =
+and raw_params (ctx:StrSet.t) oc ((ids,t,_) as x): StrSet.t =
   param_ids oc ids; typopt ctx oc t; add_params ctx x
 
-and params ctx oc ((ids,t,b) as x) =
+and params (ctx:StrSet.t) oc ((ids,t,b) as x): StrSet.t =
   match b, t with
   | true, _ -> char oc '{';
     let ctx = raw_params ctx oc x in char oc '}'; ctx
@@ -195,17 +195,17 @@ and params ctx oc ((ids,t,b) as x) =
   | false, None -> param_ids oc ids; add_params ctx x
 
 (* starts with a space if the list is not empty. returns updated context. *)
-and params_list ctx oc l =
+and params_list (ctx:StrSet.t) oc l : StrSet.t =
   List.fold_left (fun ctx x -> char oc ' '; params ctx oc x) ctx l
 
 (* starts with a space if the list is not empty *)
-and params_list_in_abs ctx oc l =
+and params_list_in_abs (ctx:StrSet.t) oc l : StrSet.t =
   match l with
   | [(_,_,false) as x] -> char oc ' '; raw_params ctx oc x
   | _ -> params_list ctx oc l
 
 (* starts with a space if <> None *)
-and typopt ctx oc t = Option.iter (prefix " : " (term ctx) oc) t
+and typopt ctx oc t : unit = Option.iter (prefix " : " (term ctx) oc) t
 
 (** Translation of commands. *)
 
@@ -283,18 +283,22 @@ let command oc {elt; pos} =
               else get_instance p_sym_mod "Definition " in
             string oc prefix; ident oc p_sym_nam;
             let ctx = params_list StrSet.empty oc p_sym_arg in
-            typopt ctx oc p_sym_typ; string oc " := "; term ctx oc t;
-            string oc ".\n"; res
-          | false, _, [], Some t ->
-            let res,prefix,suffix = get_instance p_sym_mod "Axiom " in
-            string oc prefix; ident oc p_sym_nam; string oc " : ";
-            term StrSet.empty oc t; string oc suffix;
+            typopt ctx oc p_sym_typ;
+            string oc " := "; term ctx oc t; string oc ".\n";
             res
           | false, _, _, Some t ->
             let res,prefix,suffix = get_instance p_sym_mod "Axiom " in
-            string oc prefix; ident oc p_sym_nam; string oc " : forall";
-            let ctx = params_list StrSet.empty oc p_sym_arg in
-            string oc ", "; term ctx oc t; string oc suffix;
+            string oc prefix; ident oc p_sym_nam; string oc " : ";
+            let ctx =
+              match p_sym_arg with
+              | [] -> StrSet.empty
+              | _ ->
+                string oc "forall";
+                let ctx = params_list StrSet.empty oc p_sym_arg in
+                string oc ", ";
+                ctx
+            in
+            term ctx oc t; string oc suffix;
             res
           | _ -> wrn WRocq pos "Command not translated."; []
         in List.iter (add_modifier oc (pqid_of_pid p_sym_nam)) modifiers

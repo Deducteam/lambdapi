@@ -254,27 +254,39 @@ let command oc {elt; pos} =
   | P_require_as(p,i) -> Stt.alias := StrMap.add i.elt p.elt !Stt.alias
   | P_symbol { p_sym_mod; p_sym_kw=_; p_sym_nam; p_sym_arg; p_sym_typ;
                p_sym_trm; p_sym_prf=_; p_sym_def } ->
-    if not (is_mapped p_sym_nam.elt) then
-        let p_sym_arg_param = add_class_param p_sym_arg in
-        begin match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
-          | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
-            string oc "nonrec theorem "; ident oc p_sym_nam;
-            top_params_list oc p_sym_arg_param; string oc " : "; term oc a;
-            string oc " := by apply "; term oc t; newline oc
-          | true, Some t, _, _ ->
-            if List.exists is_opaq p_sym_mod then string oc "opaque "
-            else string oc "@[reducible]\nnoncomputable def ";
-            ident oc p_sym_nam;
-            top_params_list oc p_sym_arg_param; typopt oc p_sym_typ;
-            string oc " := "; term oc t; newline oc
-          (*if !parametrized, only allow type constructors*)
-          | false, _, [], Some t
-            when not !parametrized || arity_Set t <> None ->
-            string oc "axiom "; ident oc p_sym_nam;
-            begin match arity_Set t with
-            | None -> string oc " : "; term oc t
+    begin
+      let p_sym_arg = add_class_param p_sym_arg in
+      if not (is_mapped p_sym_nam.elt) then
+        match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
+        | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
+          string oc "nonrec theorem "; ident oc p_sym_nam;
+          top_params_list oc p_sym_arg;
+          string oc " : "; term oc a;
+          string oc " := by apply "; term oc t; newline oc
+        | true, Some t, _, _ ->
+          if List.exists is_opaq p_sym_mod then string oc "opaque "
+          else string oc "@[reducible]\nnoncomputable def ";
+          ident oc p_sym_nam;
+          top_params_list oc p_sym_arg;
+          typopt oc p_sym_typ;
+          string oc " := "; term oc t; newline oc
+        | false, _, _, Some t ->
+          string oc "axiom "; ident oc p_sym_nam;
+          let default() =
+            string oc " : ";
+            if p_sym_arg <> [] then begin
+              string oc "∀"; top_params_list oc p_sym_arg; string oc ", "
+            end;
+            term oc t
+          in
+          if !parametrized then
+            (*FIXME: arity_Set should take into account the original
+              p_sym_arg *)
+            match arity_Set t with
+            | None -> default()
             | Some 0 ->
-              string oc " : Type\n@[instance]\naxiom ne_"; ident oc p_sym_nam;
+              string oc " : Type\n";
+              string oc "@[instance]\naxiom ne_"; ident oc p_sym_nam;
               string oc " : Nonempty "; ident oc p_sym_nam;
             | Some n ->
               (* (a0 .. an-1 : Type) [Nonempty a0] .. [Nonempty an-1] *)
@@ -286,22 +298,15 @@ let command oc {elt; pos} =
                   string oc " [Nonempty a"; int oc i; char oc ']'
                 done
               in
-              params oc; string oc " : Type\n@[instance]\naxiom ne_";
-              ident oc p_sym_nam; params oc;
-              string oc " : Nonempty ("; ident oc p_sym_nam;
+              params oc; string oc " : Type\n";
+              string oc "@[instance]\naxiom ne_"; ident oc p_sym_nam;
+              params oc; string oc " : Nonempty ("; ident oc p_sym_nam;
               for i=0 to n-1 do string oc " a"; int oc i done; char oc ')'
-            end;
-            newline oc
-          | false, _, _, Some t ->
-            if (!parametrized &&
-              Stdlib.String.starts_with ~prefix:"thm_" p_sym_nam.elt)
-              then string oc ("@[hol_readable HolTheoryInst]\n");
-            string oc "axiom "; ident oc p_sym_nam;
-            string oc " : ∀";
-            top_params_list oc p_sym_arg_param; string oc ", ";
-            term oc t; newline oc
-          | _ -> wrn WLean pos "Command not translated."
-        end
+          else default();
+          newline oc
+        | true, None, _, _ -> assert false
+        | false, _, _, None -> assert false
+    end
   | _ -> wrn WLean pos "Command not translated."
   end
 
