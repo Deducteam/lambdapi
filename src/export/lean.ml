@@ -255,8 +255,8 @@ let command oc {elt; pos} =
   | P_symbol { p_sym_mod; p_sym_kw=_; p_sym_nam; p_sym_arg; p_sym_typ;
                p_sym_trm; p_sym_prf=_; p_sym_def } ->
     if is_mapped p_sym_nam.elt then () else begin
-      let p_sym_arg = add_class_param p_sym_arg in
-      match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
+      let p_sym_arg' = add_class_param p_sym_arg in
+      match p_sym_def, p_sym_trm, p_sym_arg', p_sym_typ with
       | true, None, _, _ ->
         fatal pos "Cannot translate a definition with no explicit term."
       | false, _, _, None ->
@@ -264,29 +264,27 @@ let command oc {elt; pos} =
                    explicit definition."
       | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
         string oc "nonrec theorem "; ident oc p_sym_nam;
-        top_params_list oc p_sym_arg;
+        top_params_list oc p_sym_arg';
         string oc " : "; term oc a;
         string oc " := by apply "; term oc t; newline oc
       | true, Some t, _, _ ->
         if List.exists is_opaq p_sym_mod then string oc "opaque "
         else string oc "@[reducible]\nnoncomputable def ";
         ident oc p_sym_nam;
-        top_params_list oc p_sym_arg;
+        top_params_list oc p_sym_arg';
         typopt oc p_sym_typ;
         string oc " := "; term oc t; newline oc
       | false, _, _, Some t ->
         string oc "axiom "; ident oc p_sym_nam;
         let default() =
           string oc " : ";
-          if p_sym_arg <> [] then begin
-            string oc "∀"; top_params_list oc p_sym_arg; string oc ", "
+          if p_sym_arg' <> [] then begin
+            string oc "∀"; top_params_list oc p_sym_arg'; string oc ", "
           end;
           term oc t
         in
         if !parametrized then
-          (*FIXME: arity_Set should take into account the original
-            p_sym_arg *)
-          match arity_Set t with
+          match arity_Set {t with elt=P_Prod(p_sym_arg,t)} with
           | None -> default()
           | Some 0 ->
             string oc " : Type\n";
