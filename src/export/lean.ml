@@ -257,6 +257,8 @@ let command oc {elt; pos} =
     if is_mapped p_sym_nam.elt then () else begin
       let p_sym_arg = add_class_param p_sym_arg in
       match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
+      | true, None, _, _ -> assert false
+      | false, _, _, None -> assert false
       | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
         string oc "nonrec theorem "; ident oc p_sym_nam;
         top_params_list oc p_sym_arg;
@@ -303,8 +305,6 @@ let command oc {elt; pos} =
             for i=0 to n-1 do string oc " a"; int oc i done; char oc ')'
         else default();
         newline oc
-      | true, None, _, _ -> assert false
-      | false, _, _, None -> assert false
     end
   | _ -> wrn WLean pos "Command not translated."
   end
