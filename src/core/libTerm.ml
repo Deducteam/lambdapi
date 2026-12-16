@@ -44,10 +44,10 @@ let remove_impl_args : sym -> term list -> term list = fun s ts ->
 (* [count_non_impl_args s ts = List.length (remove_impl_args s ts)] *)
 let count_non_impl_args (s:sym) (ts:term list): int =
   let rec aux acc bs ts =
-    match (bs, ts) with
-    | (true::bs , _::ts) -> aux acc bs ts
-    | (false::bs, _::ts) -> aux (acc+1) bs ts
-    | (_        , _    ) -> acc + List.length ts
+    match bs, ts with
+    | true::bs , _::ts -> aux acc bs ts
+    | false::bs, _::ts -> aux (acc+1) bs ts
+    | _ -> acc + List.length ts
   in
   aux 0 s.sym_impl ts
 
@@ -56,8 +56,8 @@ let has_non_impl_arg s ts =
   let rec aux bs ts =
     match bs, ts with
     | true::bs , _::ts -> aux bs ts
-    | false::_, _::_ -> true
-    | _ -> ts <> []
+    | _, [] -> false
+    | _ -> true
   in
   aux s.sym_impl ts
 
