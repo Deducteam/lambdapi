@@ -695,6 +695,15 @@ let keyword_completions : completion_entry list = [
     "symbol ${1:id} : ${2:type};"
   };
 
+  { name = "typeclass"
+  ; detail = "declare a typeclass"
+  ; documentation =
+    "Declares a previously defined symbol as a typeclass. The symbol \
+   must have type `T → TYPE` for some type `T`."
+  ; snippet =
+    "typeclass ${1:id};"
+  };
+
   { name = "inductive"
   ; detail = "define an inductive type"
   ; documentation =
@@ -704,6 +713,16 @@ let keyword_completions : completion_entry list = [
    `with`."
   ; snippet =
     "inductive ${1:id} : ${2:type} \xe2\x89\x94\n| ${3:c} : $1;"
+  };
+
+  { name = "instance"
+  ; detail = "declare a typeclass instance"
+  ; documentation =
+    "Declares a previously defined symbol as a typeclass instance. \
+   Instances from another module are activated only when that module \
+   is open."
+  ; snippet =
+    "instance ${1:id};"
   };
 
   { name = "rule"
