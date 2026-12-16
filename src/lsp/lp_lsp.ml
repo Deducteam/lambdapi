@@ -428,9 +428,8 @@ let in_proof_at (doc : Lp_doc.t) line character : bool =
     is the fuller text (sourced from [doc/tactics.rst],
     [doc/tacticals.rst] and [doc/equality.rst]) shown in the completion
     docs panel and on hover. [snippet] is used when the client advertises
-    [snippetSupport]; otherwise, the label is inserted verbatim. The
-    test suite checks that the list covers every tactic documented in
-    those files. Queries, which double as tactics ([P_tac_query]), live
+    [snippetSupport]; otherwise, the label is inserted verbatim.
+    Queries, which double as tactics ([P_tac_query]), live
     in [query_completions]. [P_tac_and] is deliberately absent because
     it has no concrete syntax (it is built internally by [eval]). *)
 type completion_entry = {
