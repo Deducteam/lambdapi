@@ -257,8 +257,11 @@ let command oc {elt; pos} =
     if is_mapped p_sym_nam.elt then () else begin
       let p_sym_arg = add_class_param p_sym_arg in
       match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
-      | true, None, _, _ -> assert false
-      | false, _, _, None -> assert false
+      | true, None, _, _ ->
+        fatal pos "Cannot translate a definition with no explicit term."
+      | false, _, _, None ->
+        fatal pos "Cannot translate a declaration with no type and no \
+                   explicit definition."
       | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
         string oc "nonrec theorem "; ident oc p_sym_nam;
         top_params_list oc p_sym_arg;
