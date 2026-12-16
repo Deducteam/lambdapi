@@ -101,6 +101,8 @@ let encoding = ref StrMap.empty
 
 let add_encoding id b = encoding := StrMap.add id b !encoding
 
+let sym_Set = Stdlib.ref ""
+
 let set_encoding : string -> unit = fun f ->
   let found = Array.make nb_builtins false in
   let consume = function
@@ -114,6 +116,7 @@ let set_encoding : string -> unit = fun f ->
             found.(i) <- true;
             let b = builtin_of_index i in
             add_encoding id b;
+            if b = Set then sym_Set := id;
             add_mapping lp_qid n
         | None -> fatal pos "Unknown builtin."
       end

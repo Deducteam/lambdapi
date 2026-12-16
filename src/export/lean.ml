@@ -111,10 +111,7 @@ let typ_arity h =
       end
   | _ -> 0
 
-let is_Set {elt=(_,id);_} =
-  match StrMap.find_opt id !encoding with
-  | Some Set -> true
-  | _ -> false
+let is_Set {elt=(_,id);_} = id = !Stt.sym_Set
 
 let is_typ_Set = function
   | Some{elt=P_Iden(id,_);_} -> is_Set id
@@ -230,16 +227,22 @@ let open_mod oc p = string oc "open "; p_path oc p; newline oc
 
 let openings = ref []
 
-(* [arity_Set t] returns [Some n] if [t] is of the form [Set → … → Set] with
-   [n] arrows, and [None] otherwise. *)
+(* [arity_Set p_sym_arg t] returns [Some n] if [P_Prod(p_sym_arg,t)] is of the
+   form [Set → … → Set] with [n] arrows, and [None] otherwise. *)
 let arity_Set =
-  let rec aux acc {elt;_} =
-    match elt with
+  let rec aux acc t =
+    match t.elt with
     | P_Iden(id,_) when is_Set id -> Some acc
-    | P_Arro({elt=P_Iden(id,_);_}, v) when is_Set id -> aux (acc+1) v
+    | P_Arro({elt=P_Iden(id,_);_}, t) when is_Set id -> aux (acc+1) t
+    | P_Prod(l,t) -> aux2 acc l t
+    | _ -> raise Exit
+  and aux2 acc l t =
+    match l with
+    | [] -> aux acc t
+    | (ids,a,_)::l when is_typ_Set a -> aux2 (acc + List.length ids) l t
     | _ -> raise Exit
   in
-  fun t -> try aux 0 t with Exit -> None
+  fun p_sym_arg t -> try aux2 0 p_sym_arg t with Exit -> None
 
 let command oc {elt; pos} =
   begin match elt with
@@ -254,48 +257,59 @@ let command oc {elt; pos} =
   | P_require_as(p,i) -> Stt.alias := StrMap.add i.elt p.elt !Stt.alias
   | P_symbol { p_sym_mod; p_sym_kw=_; p_sym_nam; p_sym_arg; p_sym_typ;
                p_sym_trm; p_sym_prf=_; p_sym_def } ->
-    if not (is_mapped p_sym_nam.elt) then
-        let p_sym_arg = add_class_param p_sym_arg in
-        begin match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
-          | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
-            string oc "nonrec theorem "; ident oc p_sym_nam;
-            top_params_list oc p_sym_arg; string oc " : "; term oc a;
-            string oc " := by apply "; term oc t; newline oc
-          | true, Some t, _, _ ->
-            if List.exists is_opaq p_sym_mod then string oc "opaque "
-            else string oc "@[reducible]\nnoncomputable def ";
-            ident oc p_sym_nam;
-            top_params_list oc p_sym_arg; typopt oc p_sym_typ;
-            string oc " := "; term oc t; newline oc
-          | false, _, [], Some t ->
-            string oc "axiom "; ident oc p_sym_nam;
-            begin match arity_Set t with
-            | None -> string oc " : "; term oc t
-            | Some 0 ->
-              string oc " : Type\n@[instance]\naxiom ne_"; ident oc p_sym_nam;
-              string oc " : Nonempty "; ident oc p_sym_nam;
-            | Some n ->
-              (* (a0 .. an-1 : Type) [Nonempty a0] .. [Nonempty an-1] *)
-              let params oc =
-                string oc " (a0";
-                for i=1 to n-1 do string oc " a"; int oc i done;
-                string oc " : Type)";
-                for i=0 to n-1 do
-                  string oc " [Nonempty a"; int oc i; char oc ']'
-                done
-              in
-              params oc; string oc " : Type\n@[instance]\naxiom ne_";
-              ident oc p_sym_nam; params oc;
-              string oc " : Nonempty ("; ident oc p_sym_nam;
-              for i=0 to n-1 do string oc " a"; int oc i done; char oc ')'
-            end;
-            newline oc
-          | false, _, _, Some t ->
-            string oc "axiom "; ident oc p_sym_nam;
-            string oc " : ∀"; top_params_list oc p_sym_arg; string oc ", ";
-            term oc t; newline oc
-          | _ -> wrn WLean pos "Command not translated."
-        end
+    if is_mapped p_sym_nam.elt then () else begin
+      let p_sym_arg' = add_class_param p_sym_arg in
+      match p_sym_def, p_sym_trm, p_sym_arg', p_sym_typ with
+      | true, None, _, _ ->
+        fatal pos "Cannot translate a definition with no explicit term."
+      | false, _, _, None ->
+        fatal pos "Cannot translate a declaration with no type and no \
+                   explicit definition."
+      | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
+        string oc "nonrec theorem "; ident oc p_sym_nam;
+        top_params_list oc p_sym_arg';
+        string oc " : "; term oc a;
+        string oc " := by apply "; term oc t; newline oc
+      | true, Some t, _, _ ->
+        if List.exists is_opaq p_sym_mod then string oc "opaque "
+        else string oc "@[reducible]\nnoncomputable def ";
+        ident oc p_sym_nam;
+        top_params_list oc p_sym_arg';
+        typopt oc p_sym_typ;
+        string oc " := "; term oc t; newline oc
+      | false, _, _, Some t ->
+        string oc "axiom "; ident oc p_sym_nam;
+        let default() =
+          string oc " : ";
+          if p_sym_arg' <> [] then begin
+            string oc "∀"; top_params_list oc p_sym_arg'; string oc ", "
+          end;
+          term oc t
+        in
+        if !parametrized then
+          match arity_Set p_sym_arg t with
+          | None -> default()
+          | Some 0 ->
+            string oc " : Type\n";
+            string oc "@[instance]\naxiom ne_"; ident oc p_sym_nam;
+            string oc " : Nonempty "; ident oc p_sym_nam;
+          | Some n ->
+            (* (a0 .. an-1 : Type) [Nonempty a0] .. [Nonempty an-1] *)
+            let params oc =
+              string oc " (a0";
+              for i=1 to n-1 do string oc " a"; int oc i done;
+              string oc " : Type)";
+              for i=0 to n-1 do
+                string oc " [Nonempty a"; int oc i; char oc ']'
+              done
+            in
+            params oc; string oc " : Type\n";
+            string oc "@[instance]\naxiom ne_"; ident oc p_sym_nam;
+            params oc; string oc " : Nonempty ("; ident oc p_sym_nam;
+            for i=0 to n-1 do string oc " a"; int oc i done; char oc ')'
+        else default();
+        newline oc
+    end
   | _ -> wrn WLean pos "Command not translated."
   end
 
