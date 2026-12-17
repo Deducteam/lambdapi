@@ -619,10 +619,10 @@ let tactic_completions : completion_entry list = [
   { name = "set"
   ; detail = "define a local abbreviation"
   ; documentation =
-    "`set x \xe2\x89\x94 t` extends the current context with \
-   `x \xe2\x89\x94 t`."
+    "`set x ≔ t` extends the current context with \
+   `x ≔ t`."
   ; snippet =
-    "set ${1:x} \xe2\x89\x94 ${2:term}"
+    "set ${1:x} ≔ ${2:term}"
   };
 
   { name = "simplify"
@@ -992,7 +992,7 @@ let query_completions : completion_entry list = [
   ; detail = "select the why3 prover"
   ; documentation =
     "Changes the prover used by the `why3` tactic (default \
-   *Alt-Ergo*), e.g. `prover \"Eprover\";`."
+   \"Alt-Ergo\"), e.g. `prover \"Eprover\";`."
   ; snippet =
     "prover \"${1:name}\""
   };
