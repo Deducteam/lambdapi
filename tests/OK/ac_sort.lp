@@ -2,9 +2,11 @@
 constant symbol R : TYPE;
 symbol ℤ ≔ R;
 symbol + : ℤ → ℤ → ℤ;
+symbol O : ℤ;
 notation + infix right 20;
 symbol var : ℤ → R;
 right associative commutative symbol add:R → R → R;
+symbol zero : R;
 
 sequential symbol ⇧ : ℤ → R;
 
@@ -316,6 +318,8 @@ rule add (var $x) (var $x) ↪ var $x;
 // unnecessary rule:
 //rule add (var $x) (add (var $x) $y) ↪ add (var $x) $y;
 
+assert ⊢ ⇧ (rev5 + rev5) ≡ ⇧ rev5;
+
 // 3. simple AC normalization + rewrite rule (never applied)
 //debug +ewj;
 //compute ⇧ rev2;
@@ -353,16 +357,35 @@ rule add (var $x) (var $x) ↪ var $x;
 
 // We duplicate symbols to try different rules
 sequential symbol ↑ : ℤ → R;
-symbol var2 : ℤ → R;
+symbol v : ℤ → R;
 
 rule ↑ ($x + $y) ↪ add (↑ $x) (↑ $y)
-with ↑ $x ↪ var2 $x; // must be the last rule for ↑
+with ↑ O ↪ zero
+with ↑ $x ↪ v $x; // must be the last rule for ↑
 
-symbol zero : R;
 
 // non-local rule: the rhs will be inserted at the head of the list
-rule add (var2 $x) (var2 $x) ↪ zero;
+rule add (v $x) (v $x) ↪ zero;
 
-//compute ↑ (rev10 + rev5);
-compute ↑ (rev500 + rev400);
+// Example:
+// T000 + T000 + T001 + T001 + T002 + T002 + T003 + T003 + T004 + T004 ↪
+// O + T000 + T000 + T001 + T001 + T002 + T002 + T003 + T003 ↪
+// O + O + T000 + T000 + T001 + T001 + T002 + T002 ↪
+// O + O + O + T000 + T000 + T001 + T001 ↪
+// O + O + O + O + T000 + T000 ↪
+// O + O + O + O + O
+
+assert ⊢ ↑ (rev10 + rev5) ≡ ↑ (O + O + O + T008 + T006 + T007 + T005 + T009 + O + O);
+
+//compute ↑ (rev10 + rev10);
+//ac: 1	ac_match: 19	cmp: 171	perm: 127
+//compute ↑ (rev100 + rev100);
+//ac: 1	ac_match: 199	cmp: 11079	perm: 10599
+compute ↑ (rev500 + rev500);
+//ac: 1	ac_match: 999	cmp: 256868	perm: 254376
+// #permutations is quadratic because each rewrite step occurs at the last position
+// and a zero is generated and inserted at the head of the alien list
+
+//compute ↑ (rev500 + rev400);
 //ac: 1	ac_match: 1299	cmp: 166344	perm: 163852
+

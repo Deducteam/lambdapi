@@ -348,23 +348,6 @@ end
 module MetaSet = Set.Make(Meta)
 module MetaMap = Map.Make(Meta)
 
-(** Dealing with AC-normalization of terms *)
-let mk_bin s t1 t2 = Appl(Appl(Symb s, t1), t2)
-
-(** [mk_left_comb s t ts] builds a left comb of applications of [s] from
-   [t::ts] so that [mk_left_comb s t1 [t2; t3] = mk_bin s (mk_bin s t1 t2)
-   t3]. *)
-let mk_left_comb : sym -> term -> term list -> term = fun s ->
-  List.fold_left (mk_bin s)
-
-(** [mk_right_comb s ts t] builds a right comb of applications of [s] to
-   [ts@[t]] so that [mk_right_comb s [t1; t2] t3 = mk_bin s t1 (mk_bin s t2
-   t3)]. *)
-let mk_right_comb : sym -> term list -> term -> term = fun s ->
-  List.fold_right (mk_bin s)
-
-let mk_Appl : term * term -> term = fun (t, u) -> Appl(t, u)
-
 (** Printing functions for debug. *)
 let var : var pp = fun ppf (i,n) -> out ppf "%s%d" n i
 let sym : sym pp = fun ppf s -> string ppf s.sym_name
@@ -428,7 +411,7 @@ and msubst : mbinder -> term array -> term = fun (bi,tm,env) vs ->
     match unfold t with
     | Bvar (InSub p) -> assert bi.mbinder_bound.(p); vs.(p)
     | Bvar (InEnv p) -> env.(p)
-    | Appl(a,b) -> mk_Appl(msubst a, msubst b)
+    | Appl(a,b) -> Appl(msubst a, msubst b)
     (* No need to substitute in the closure term: all bound variables appear
        in the closure environment *)
     | Abst(a,(n,u,e)) -> Abst(msubst a, (n, u, Array.map msubst e))
@@ -495,92 +478,6 @@ and get_args_len : term -> term * term list * int = fun t ->
 (** [is_symb s t] tests whether [t] is of the form [Symb(s)]. *)
 and is_symb : sym -> term -> bool = fun s t ->
   match unfold t with Symb(r) -> r == s | _ -> false
-
-(* We make the equality of terms modulo commutative and
-   associative-commutative symbols syntactic by always ordering arguments in
-   increasing order and by putting them in a comb form.
-
-   The term [t1 + t2 + t3] is represented by the left comb [(t1 + t2) + t3] if
-   + is left associative and [t1 + (t2 + t3)] if + is right associative. *)
-
-(** [left_aliens s t] returns the list of the biggest subterms of [t] not
-   headed by [s], assuming that [s] is left associative and [t] is in
-   canonical form. This is the reverse of [mk_left_comb]. *)
-and left_aliens : sym -> term -> term list = fun s ->
-  let rec aliens acc = function
-    | [] -> acc
-    | u::us ->
-        let h, ts = get_args u in
-        if is_symb s h then
-          match ts with
-          | t1 :: t2 :: _ -> aliens (t2 :: acc) (t1 :: us)
-          | _ -> aliens (u :: acc) us
-        else aliens (u :: acc) us
-  in fun t -> aliens [] [t]
-
-(** [right_aliens s t] returns the list of the biggest subterms of [t] not
-   headed by [s], assuming that [s] is right associative and [t] is in
-   canonical form. This is the reverse of [mk_right_comb]. *)
-and right_aliens : sym -> term -> term list = fun s ->
-  let rec aliens acc = function
-    | [] -> acc
-    | u::us ->
-        let h, ts = get_args u in
-        if is_symb s h then
-          match ts with
-          | t1 :: t2 :: _ -> aliens (t1 :: acc) (t2 :: us)
-          | _ -> aliens (u :: acc) us
-        else aliens (u :: acc) us
-  in fun t -> let r = aliens [] [t] in
-  (*if Logger.log_enabled () then
-    log "right_aliens %a %a = %a" sym s term t (D.list term) r;*)
-  r
-
-(** [mk_Appl t u] puts the application of [t] to [u] in canonical form wrt C
-   or AC symbols. *)
-(*and mk_Appl : term * term -> term = fun (t, u) ->
-  (* if Logger.log_enabled () then
-    log "mk_Appl(%a, %a)" term t term u;
-  let r = *)
-  match get_args t with
-  | Symb s, [t1] ->
-      begin
-        match s.sym_prop with
-        | Commu when cmp t1 u > 0 -> mk_bin s u t1
-        | AC true -> (* left associative symbol *)
-            let ts = left_aliens s t1 and us = left_aliens s u in
-            begin
-              match List.sort cmp (ts @ us) with
-              | v::vs -> mk_left_comb s v vs
-              | _ -> assert false
-            end
-        | AC false -> (* right associative symbol *)
-            let ts = right_aliens s t1 and us = right_aliens s u in
-            let vs, v = List.split_last (List.sort cmp (ts @ us))
-            in mk_right_comb s vs v
-        | _ -> Appl (t, u)
-      end
-  | _ -> Appl (t, u)*)
-  (* in
-  if Logger.log_enabled () then
-    log "mk_Appl(%a, %a) = %a" term t term u term r;
-  r *)
-
-(* unit test *)
-let _ =
-  let s =
-    create_sym [] Privat (AC true) Eager false (Pos.none "+") None Kind [] in
-  let t1 = Vari (new_var "x1") in
-  let t2 = Vari (new_var "x2") in
-  let t3 = Vari (new_var "x3") in
-  let left = mk_bin s (mk_bin s t1 t2) t3 in
-  let right = mk_bin s t1 (mk_bin s t2 t3) in
-  let eq = eq_of_cmp cmp in
-  assert (eq (mk_left_comb s t1 [t2; t3]) left);
-  assert (eq (mk_right_comb s [t1; t2] t3) right);
-  let eq = eq_of_cmp (List.cmp cmp) in
-  assert (eq (left_aliens s left) [t1; t2; t3]);
-  assert (eq (right_aliens s right) [t3; t2; t1])
 
 (** [is_abst t] returns [true] iff [t] is of the form [Abst _]. *)
 let is_abst t = match unfold t with Abst _ -> true | _ -> false
@@ -681,7 +578,7 @@ let subst : binder -> term -> term = fun (bi,tm,env) v ->
     match unfold t with
     | Bvar (InSub _) -> assert bi.binder_bound; v
     | Bvar (InEnv p) -> env.(p)
-    | Appl(a,b) -> mk_Appl(subst a, subst b)
+    | Appl(a,b) -> Appl(subst a, subst b)
     | Abst(a,(n,u,e)) -> Abst(subst a, (n, u, Array.map subst e))
     | Prod(a,(n,u,e)) -> Prod(subst a, (n ,u, Array.map subst e))
     | LLet(a,t,(n,u,e)) -> LLet(subst a, subst t, (n, u, Array.map subst e))
@@ -731,8 +628,6 @@ let bind_var  : var -> term -> binder = fun ((_,n) as x) t ->
         let a' = bind i a in
         let b' = bind i b in
         if a==a' && b==b' then t else Appl(a', b')
-    (* No need to call mk_Appl here as we only replace free variables by de
-       Bruijn indices. *)
     | Abst(a,b) ->
         let a' = bind i a in
         let b' = bind_binder i b in
@@ -799,8 +694,6 @@ let bind_mvar : var array -> term -> mbinder =
         let a' = bind fvar a in
         let b' = bind fvar b in
         if a==a' && b==b' then t else Appl(a', b')
-    (* No need to call mk_Appl here as we only replace free variables by de
-       Bruijn indices. *)
     | Abst(a,b) ->
         let a' = bind fvar a in
         let b' = bind_binder fvar b in
@@ -850,23 +743,14 @@ let bind_mvar : var array -> term -> mbinder =
   bi, b, [||]
   end
 
-(** Construction functions of the private type [term]. They ensure some
-   invariants:
-
-- In a commutative function symbol application, the first argument is smaller
-   than the second one wrt [cmp].
-
-- In an associative and commutative function symbol application, the
-   application is built as a left or right comb depending on the associativity
-   of the symbol, and arguments are ordered in increasing order wrt [cmp].
-
-- In [LLet(_,_,b)], [binder_occur b = true] (useless let's are erased). *)
+(** Construction functions of the private type [term]. *)
 let mk_Vari x = Vari x
 let mk_Type = Type
 let mk_Kind = Kind
 let mk_Symb x = Symb x
 let mk_Prod (a,b) = Prod (a,b)
 let mk_Arro (a,b) = let x = new_var "_" in Prod(a, bind_var x b)
+let mk_Appl : term * term -> term = fun (t, u) -> Appl(t, u)
 let mk_Abst (a,b) = Abst (a,b)
 let mk_Meta (m,ts) = (*assert (m.meta_arity = Array.length ts);*) Meta (m,ts)
 let mk_Patt (i,s,ts) = Patt (i,s,ts)
@@ -875,13 +759,16 @@ let mk_Plac b = Plac b
 let mk_TRef x = TRef x
 let mk_LLet (a,t,b) = LLet (a,t,b)
 
+(** [app2 s t1 t2] builds the application of [s] to [t1] and [t2]. *)
+let mk_bin s t1 t2 = Appl(Appl(Symb s, t1), t2)
+
 (** [add_args t args] builds the application of the {!type:term} [t] to a list
     arguments [args]. When [args] is empty, the returned value is (physically)
     equal to [t]. *)
 let add_args : term -> term list -> term = fun t ts ->
   match get_args t with
   | Symb s, _ when is_modulo s ->
-    List.fold_left (fun t u -> mk_Appl(t,u)) t ts
+    List.fold_left (fun t u -> Appl(t,u)) t ts
   | _ -> List.fold_left (fun t u -> Appl(t,u)) t ts
 
 (** [add_args_map t f ts] is equivalent to [add_args t (List.map f ts)] but
@@ -889,9 +776,8 @@ let add_args : term -> term list -> term = fun t ts ->
 let add_args_map : term -> (term -> term) -> term list -> term = fun t f ts ->
   match get_args t with
   | Symb s, _ when is_modulo s ->
-    List.fold_left (fun t u -> mk_Appl(t, f u)) t ts
+    List.fold_left (fun t u -> Appl(t, f u)) t ts
   | _ -> List.fold_left (fun t u -> Appl(t, f u)) t ts
-
 
 (** {1 Simple term manipulations related to AC *)
 
@@ -902,9 +788,6 @@ let on_ac_side s ~(left:'a->'b) ~(right:'a->'b) (x:'a) : 'b =
   | AC true(*Left*) -> left x
   | AC false(*Right*) -> right x
   | _ -> assert false
-
-(** [app2 s t1 t2] builds the application of [s] to [t1] and [t2]. *)
-let app2 s t1 t2 = mk_Appl(mk_Appl(mk_Symb s, t1), t2)
 
 (** [get_ac f t] destruct [t] as an iterated application of an associative
     symbol [f]. It does not take the associativity (left or right) to
@@ -927,7 +810,7 @@ let left_comb s =
   let rec comb acc ts =
     match ts with
     | [] -> acc
-    | t::ts -> comb (app2 s acc t) ts
+    | t::ts -> comb (mk_bin s acc t) ts
   in
   function
   | [] -> assert false
@@ -938,7 +821,7 @@ let right_comb s =
   let rec comb ts acc =
     match ts with
     | [] -> acc
-    | t::ts -> comb ts (app2 s t acc)
+    | t::ts -> comb ts (mk_bin s t acc)
   in
   fun ts ->
   match List.rev ts with

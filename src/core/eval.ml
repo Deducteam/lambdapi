@@ -21,8 +21,9 @@ form.
 
 A term t is in strong normal form (snf) if it cannot be reduced further.
 *)
-let iflog msg =
-  if Logger.log_enabled() then Lazy.force msg
+
+(* Shorter name -> less clutter *)
+let logged : unit -> bool = Logger.log_enabled
 
 (** Logging function for whnf. *)
 let log_whnf = Logger.make 'w' "whnf" "whnf"
@@ -43,12 +44,12 @@ let log_rew = log_rew.pp
 (** Convert modulo eta. *)
 let eta_equality : bool Timed.ref = Console.register_flag "eta_equality" false
 
-(** Counter used to preserve physical equality in {!val:whnf}. *)
-let steps : int Stdlib.ref = Stdlib.ref 0
-let _ = Ac.set_steps steps
-let incr_steps k =
+(** Counter used to preserve physical equality in {!val:whnf}.
+    We reuse the reference for AC. *)
+let steps : int Stdlib.ref = Ac.steps
+let incr_steps (k:string) =
   Stdlib.incr steps;
-  iflog(lazy(log_whnf "## %s step: %d" k Stdlib.(!steps)))
+  if logged() then log_whnf "## %s step: %d" k Stdlib.(!steps)
 
 (** {1 Define reduction functions parametrized by {!whnf}} *)
 
@@ -63,9 +64,9 @@ let hnf : (term -> term) -> (term -> term) = fun whnf ->
 (** [snf whnf t] computes a snf of [t] using [whnf]. *)
 let snf : (term -> term) -> (term -> term) = fun whnf ->
   let rec snf t =
-    iflog(lazy(log_snf "snf %a" term t));
+    if logged() then log_snf "snf %a" term t;
     let t = whnf t in
-    iflog(lazy(log_snf "whnf = %a" term t));
+    if logged() then log_snf "whnf = %a" term t;
     match get_args t with
     | Symb s,[_;_] when is_ac s ->
         let al = get_ac s t in
@@ -142,8 +143,9 @@ let eq_modulo :
     match l with
     | [] -> ()
     | (a,b)::l ->
-    iflog(lazy(log_conv "eq_modulo %a ≡ %a %a"
-        term a term b (D.list (D.pair term term)) l));
+    if logged() then
+      log_conv "eq_modulo %a ≡ %a %a"
+        term a term b (D.list (D.pair term term)) l;
     (* We first check equality modulo alpha. *)
     if LibTerm.eq_alpha a b then eq cfg l else
     (* Secondly, we check  equality modulo config *)
@@ -180,15 +182,16 @@ let eq_modulo :
     | _ ->
     (* Thirdly, we normalize both sides *)
     let a = norm cfg a and b = norm cfg b in
-    iflog(lazy(
-      log_conv "eq_modulo after norm %a ≡ %a" term a term b));
+    if logged() then
+      log_conv "eq_modulo after norm %a ≡ %a" term a term b;
     (* ... and check whether they are AC equal expressions *)
     match get_args a, get_args b with
     | (Symb f,[_;_]),(Symb g,[_;_]) when f==g && is_ac f ->
         let al = get_ac f a in
         let bl = get_ac f b in
-        iflog(lazy(log_conv (Color.yel "AC eq lists?:\n  %a\n  %a")
-                     (D.list term) al (D.list term) bl));
+        if logged() then
+          log_conv (Color.yel "AC eq lists?:\n  %a\n  %a")
+            (D.list term) al (D.list term) bl;
         if List.length al <> List.length bl then raise Exit;
         (* Here, we could avoid re-reducing the terms of al and bl *)
         eq cfg (List.rev_append2 al bl l)
@@ -207,7 +210,7 @@ let eq_modulo :
     | Prod(a1,b1), Prod(a2,b2)
     | Abst(a1,b1), Abst(a2,b2) ->
       let _,b1,b2 = unbind2 b1 b2 in eq cfg ((a1,a2)::(b1,b2)::l)
-    | (Abst(_ ,b), t | t, Abst(_ ,b)) when eta_eq(*Timed.(!eta_equality)*) ->
+    | (Abst(_ ,b), t | t, Abst(_ ,b)) when eta_eq ->
       let x,b = unbind b in eq cfg ((b, mk_Appl(t, mk_Vari x))::l)
     | Meta(m1,a1), Meta(m2,a2) when m1 == m2 ->
       eq cfg (if a1 == a2 then l else List.add_array2 a1 a2 l)
@@ -217,7 +220,7 @@ let eq_modulo :
   in
   fun cfg a b ->
   try eq cfg [(a,b)]; true
-  with Exit -> iflog(lazy(log_conv "failed")); false
+  with Exit -> if logged() then log_conv "failed"; false
 
 let eq_modulo norm cfg t =
   eq_modulo Timed.(!eta_equality) norm cfg t
@@ -232,14 +235,14 @@ let deep f x =
 
 let deep_log info f x =
   incr depth;
-  iflog(lazy(log_whnf"%aentering %s" D.depth !depth info));
+  if logged() then log_whnf"%aentering %s" D.depth !depth info;
   match f x with
   | v ->
-      iflog(lazy(log_whnf"%aexiting %s" D.depth !depth info));
+      if logged() then log_whnf"%aexiting %s" D.depth !depth info;
       decr depth;
       v
   | exception e ->
-      iflog(lazy(log_whnf"%aaborting %s" D.depth !depth info));
+      if logged() then log_whnf"%aaborting %s" D.depth !depth info;
       decr depth;
       raise e
 
@@ -273,8 +276,9 @@ let whnf_matched whnf_stk store examined =
     begin
       match examined with
       | TRef(v) ->
-          iflog(lazy(log_whnf (Color.yel"update: %a ==> %a")
-                       (D.option term) Timed.(!v) term (add_args t args)));
+          if logged() then
+            log_whnf (Color.yel"update: %a ==> %a")
+              (D.option term) Timed.(!v) term (add_args t args);
           Timed.(v := Some(add_args t args))
       | _       -> ()
     end;
@@ -289,12 +293,15 @@ let rec whnf : Ac.cfg -> config -> term -> term = fun ac cfg t ->
   let n = Stdlib.(!steps) in
   let u, stk = whnf_stk ac cfg t [] in
   if Stdlib.(!steps) <> n then add_args u stk
-  else (iflog(lazy(log_whnf"whnf backtrack: %a <- %a"
-                     term (add_args u stk) term t));
+  else (if logged() then
+          log_whnf"whnf backtrack: %a <- %a" term (add_args u stk) term t;
         unfold t)
 
-(** [whnf_stk cfg t stk] computes a whnf of [add_args t stk] wrt
-    configuration [c]. *)
+(** [whnf_stk ac cfg t stk] computes a whnf of [add_args t stk] wrt
+    configuration [cfg] and [ac].
+    [ac] may disable reductions associated to a specific AC symbol. This
+    flag is propagated along the head of the term and reset to Ac.ac_dflt
+    when reducing in non-head position. *)
 and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
  fun ac cfg t stk ->
 (*  if Logger.log_enabled () then
@@ -320,7 +327,9 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
       if Timed.(!(s.sym_opaq)) || not cfg.Config.expand_defs then r
       else (incr_steps "delta"; whnf_stk ac cfg t stk)
     | None when not cfg.Config.rewrite -> r
+    (* Case of restricted AC symbol *)
     | None when Ac.is_current_ac_sym ac h -> r
+    (* Case of AC symbol *)
     | None when is_ac s && List.length stk=2 ->
         Ac.ac_whnf_stk (tree_walk cfg) (fun ac -> whnf ac cfg) s stk
     | _ ->
@@ -331,12 +340,12 @@ and whnf_stk : Ac.cfg -> config -> term -> stack -> term * stack =
         let n = Stdlib.(!steps) in
         (match tree_walk cfg s stk with
          | None ->
-             iflog(lazy(log_whnf "%ano rule applies" D.depth !depth));
+             if logged() then log_whnf "%ano rule applies" D.depth !depth;
              Stdlib.(steps := n); h, stk
          | Some (t', stk') ->
-           iflog(lazy
-             (log_whnf "%aapply rewrite rule for %a -> %a"
-               D.depth !depth Raw.sym s term (add_args t' stk')));
+             if logged() then
+               log_whnf "%aapply rewrite rule for %a -> %a"
+                 D.depth !depth Raw.sym s term (add_args t' stk');
            incr_steps "rw"; whnf_stk ac cfg t' stk')
     end
   | (Vari x, stk) as r ->
@@ -380,18 +389,20 @@ and tree_walk : config -> sym -> stack -> (term * stack) option =
   let ws = init_walk capacity stk in
   let rec walk tree ws =
     let {vars;cursor;vars_id;stk;_} = ws in
-    iflog(lazy(log_rew "%awalk %a %a %d %a" D.depth !depth
+    if logged() then
+      log_rew "%awalk %a %a %d %a" D.depth !depth
         sym s (D.list term) stk cursor
-        (D.map VarMap.iter Raw.var "," D.int ";") vars_id));
+        (D.map VarMap.iter Raw.var "," D.int ";") vars_id;
     let open Tree_type in
     match tree with
     | Fail -> None
     | Leaf(rhs_subst, r) -> (* Apply the RHS substitution *)
         Some(walk_leaf ws rhs_subst r)
     | Cond{ok; cond=CondNL((i,vi as pi),(j,vj as pj)); fail} ->
-        iflog(lazy(log_rew "%aCondNL(%d[%a],%d[%a]) %a ≟ %a" D.depth !depth
+        if logged() then
+          log_rew "%aCondNL(%d[%a],%d[%a]) %a ≟ %a" D.depth !depth
             i (Array.pp D.int ",") vi j (Array.pp D.int ",") vj
-            Raw.term vars.(i) Raw.term vars.(j)));
+            Raw.term vars.(i) Raw.term vars.(j);
         let test =
           deep_log "NL"
             (walk_cond_nl (eq_modulo (whnf Ac.ac_dflt) cfg) ws) (pi,pj) in

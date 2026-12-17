@@ -1,9 +1,9 @@
 open Lplib open Base
 open Term
 
-(** Logging performed steps: this command instructs Ac which reference
-    counts steps to check for progress. *)
-val set_steps : int ref -> unit
+(** A refenrence to count performed reduction steps
+    It is reused by eval.ml. *)
+val steps : int Stdlib.ref
 
 (** Controlling reduction for AC needs.
     For the efficiency of the algorithms described below, it is
@@ -35,7 +35,7 @@ type stack = term list
     normalized with [whnf]. Then the normal form are compared and
     if the nf of [t1] is greater than the nf of [t2], they are
     swapped.
-    The order on terms only applies to head noral forms (as returned
+    The order on terms only applies to head normal forms (as returned
     by [whnf]). There is an unspecified order on head kind (abstractions,
     products, symbols, variables). When both head kinds are the same,
     the subterms are compared lexicographically, left to right.

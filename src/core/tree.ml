@@ -289,12 +289,40 @@ module CM = struct
     | Symb(_) -> true
 
   (** Rules *)
+
+  (** Rewrite rules which lhs is an AC expression have to be adapted to
+      the way AC matching is implemented. Matched AC expressions are 
+      flatened to a list of aliens. So AC patterns have to be a list
+      of patterns, matching consecutive elements of the alien list.
+      This function performs this transformation which updates the
+      list of lhs patterns and hence the arity of the rule.
+      For instance, lhs [s (s p1 p2) (s p3 p4)] (i.e. a rule of arity 2)
+      is transformed into a rule [s p1 p2 p3 p4] (i.e a rule of arity 4
+      which subpatterns are not AC terms). The order of patterns is
+      preserved.
+      For instance, matching [s t1 (s t2 (s t3 t4))] against this rule
+      will attempt to matching: ti againt pi.
+
+      {b NOTE} The AC implementation does not support the case of
+      higher-order AC symbols (i.e. which base type is not atomic, e.g.
+      [s : (A->B)->(A->B)->(A->B)]). A rule with lhs [s p1 (s p2 p3) p4]
+      will not be processed.
+
+      {b NOTE} It must be checked that the arity of the rule is 2 to
+      avoid confusion with rules matching on a partial application
+      [s p --> t], or the above case of higher-order AC symbols.
+
+      {b NOTE} nested AC patterns are not processed either (e.g rule
+      [c (s p1 (s p2 p3)) --> t] will not apply on [c (s (s t1 t2) t3)] *)
   let fix_ac_arity s r =
-    let al = List.flatten (List.map (get_ac s) r.lhs) in
-    {r with lhs = al; arity = List.length al}
+    if r.arity <> 2 then r
+    else
+      let al = List.flatten (List.map (get_ac s) r.lhs) in
+      {r with lhs = al; arity = List.length al}
 
-
-  (** [of_rules rs] transforms rewriting rules [rs] into a clause matrix. *)
+  (** [of_rules rs] transforms rewriting rules [rs] into a clause matrix.
+      The rules associated to AC symbols have a special treatment, see
+      [fix_ac_arity] *)
   let of_rules : sym -> rule list -> t = fun s rs ->
     let rs =
       if is_ac s then List.map (fun r -> fix_ac_arity s r) rs else rs in
@@ -792,15 +820,19 @@ let add_and_update s rs = set_dtree s (!(s.sym_rules) @ rs)
 (** Interpretation *)
 
 (** A tree is interpreted in a "walk state"
-    [ws = {stk; cursor vars_id; id_vars}] where [stk] is the stack of terms
-     to match and [cursor] the cursor indicating where to write in the [vars]
-     array described in {!module:Term} as the environment of the RHS during
-     matching. [vars_id] maps the free variables contained in the term to the
-     indexes defined during tree build, and [id_vars] is the inverse mapping
-     of [vars_id]. [bound] remebers the free variables of the terms stored in
-     [vars] (hence [vars] and [bounds] have the same length). Allowed bound
-     variables (introduced by higher-order patterns) have already been bound,
-     to make the free variable test more straightforward. *)
+    [ws = {vars; bound; cursor; vars_id; id_vars; stk}] where [stk] is the
+     stack of terms to match against the tree. [vars] stores the terms
+     that have been matched against either a pattern variable or an
+     internal node of a pattern. It is used to build the rhs substitution
+     of the rule that is applied. [cursor] is the position in [vars] where
+     the next matched term will be stored. [bound] contains the terms of
+     [vars] where allowed bound variables (introduced by higher-order
+     patterns) have already been bound (hence [vars] and [bound] have the
+     same length), to make the free variable test more straightforward.
+     [vars_id] maps the free variables contained in the term to the
+     indexes defined during tree build, and [id_vars] is the inverse
+     mapping of [vars_id]. [bound] remembers the free variables of the
+     terms stored in [vars].  *)
 type walk_state =
   { vars : term array;
     bound : mbinder option array;
