@@ -39,6 +39,10 @@ type t = {
   mutable root  : Pure.state option; (* Only mutated after parsing. *)
   mutable final : Pure.state option; (* Only mutated after parsing. *)
   nodes : doc_node list;
+  (* We save the list of nodes built by the last parse-error-free check.
+     When a in-progress edit fails to parse, queries that need the cursor's
+     command (proof context for completion and hover) fall back to these. *)
+  good_nodes : doc_node list;
   (* severity is same as LSP specifications : https://git.io/JiGAB *)
   logs : ((int * string) * Pos.popt) list; (*((severity, message), location)*)
   map : Core.Term.qident RangeMap.t;
@@ -184,6 +188,7 @@ let new_doc ~uri ~version ~text =
     root;
     final = root;
     nodes = [];
+    good_nodes = [];
     logs = logs;
     map = RangeMap.empty;
     module_path_map = RangeMap.empty;
@@ -233,7 +238,15 @@ let check_text ~doc =
   in
   let map = Pure.rangemap cmds in
   let module_path_map = Pure.path_rangemap cmds in
+  let good_nodes =
+    match error with None -> nodes | Some _ -> doc.good_nodes in
   let doc =
-    { doc with nodes; final=Some(final); map; module_path_map; logs }
+    { doc with nodes
+    ; good_nodes
+    ; final=Some(final)
+    ; map
+    ; module_path_map
+    ; logs
+    }
   in
   doc, LSP.mk_diagnostics ~uri ~version diags

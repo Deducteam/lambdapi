@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Errors in term substitution functions which were leading to some exponential behavior with many have's.
 - Type of symbols associated to the builtin `"change"`.
 - Command `parse` now parses its files: it used to return without reading them, hence never reported syntax errors.
+- Documentation on hover for tactics, command keywords and modifiers
+- Hover on `assume`-introduced local symbols shows their types.
+- Hover fallback to in-scope symbols in unchecked regions.
 
 ## 4.0.0 (2026-11-05)
 

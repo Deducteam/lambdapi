@@ -79,6 +79,7 @@ following files:
 - `misc/lambdapi.tex`
 - the User Manual files in the `doc/` repository (do `make doc` to generate and check the Sphynx documentation).
 - https://github.com/Deducteam/sublime-lambdapi/blob/main/syntaxes/lp.tmLanguage.json
+- the `*_completions` lists in `src/lsp/lp_lsp.ml` : `tactic_completions`, `keyword_completions`, `proof_end_completions` and `query_completions`
 
 Adding a tactic
 ---------------
@@ -87,3 +88,4 @@ When adding a tactic in Lambdapi, make sure to update the following files:
 - the type `tactic` in `src/core/tactic.ml`
 - `doc/tacticals.rst`
 - `tests/OK/Tactic.lp`
+- the `tactic_completions` list in `src/lsp/lp_lsp.ml`
