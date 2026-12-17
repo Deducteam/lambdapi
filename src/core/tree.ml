@@ -291,7 +291,7 @@ module CM = struct
   (** Rules *)
 
   (** Rewrite rules which lhs is an AC expression have to be adapted to
-      the way AC matching is implemented. Matched AC expressions are 
+      the way AC matching is implemented. Matched AC expressions are
       flatened to a list of aliens. So AC patterns have to be a list
       of patterns, matching consecutive elements of the alien list.
       This function performs this transformation which updates the

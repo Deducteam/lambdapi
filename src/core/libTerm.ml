@@ -277,9 +277,9 @@ let cmp_binder cmp b1 b2 =
 (** [norm_cmp norm a b] compares terms [a] and [b] which are {b assumed to
     be in whnf}. Both terms are split into a head and a stack of arguments.
     Arity (length of stack) is compared first, then heads are normalized and
-    compared as necessary, and finally arguments are compared in a lexicographic
-    order. The function returns the result of the comparison, and the
-    reducts of [a] and [b] that could be discriminated. 
+    compared as necessary, and finally arguments are compared in a
+    lexicographic order. The function returns the result of the comparison,
+    and the reducts of [a] and [b] that could be discriminated.
 
     {b NOTE:} Heads are compared according to the tag of their
     head constructor (cf function [cmp_tag]).
@@ -298,7 +298,7 @@ let norm_cmp norm : term effectful_comparison_function =
           (fun _ l -> add_ac f l)
           t1 t2 (List.length l1,l1) (List.length l2,l2)
     (* Non-AC case *)
-    | (h1,stk1), (h2,stk2) -> 
+    | (h1,stk1), (h2,stk2) ->
         (* 3-way lexico: first compare # of arguments, then the head, and
            the arguments (left to right) *)
         sharing_lex3 pure_compare cmp_head (lex_list cmp)
