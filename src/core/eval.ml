@@ -573,4 +573,4 @@ let eval : strat -> ctxt -> term -> term = fun s c t ->
   | SNF, None -> snf c t
   | HNF, None -> hnf c t
   (* TODO implement the rest. *)
-  | _, Some _ -> wrn None "Number of steps not supported."; t
+  | _, Some _ -> wrn WDk None "Number of steps not supported."; t

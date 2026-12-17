@@ -101,6 +101,8 @@ let encoding = ref StrMap.empty
 
 let add_encoding id b = encoding := StrMap.add id b !encoding
 
+let sym_Set = Stdlib.ref ""
+
 let set_encoding : string -> unit = fun f ->
   let found = Array.make nb_builtins false in
   let consume = function
@@ -114,6 +116,7 @@ let set_encoding : string -> unit = fun f ->
             found.(i) <- true;
             let b = builtin_of_index i in
             add_encoding id b;
+            if b = Set then sym_Set := id;
             add_mapping lp_qid n
         | None -> fatal pos "Unknown builtin."
       end
@@ -195,11 +198,15 @@ let is_parametrized_sym ctx ((path,name) as qid) =
 
 (** Translation of identifiers. *)
 
-let translate_ident {elt=s;_}: string =
+let translate_name s =
   try StrMap.find s !rmap
   with Not_found -> if StrSet.mem s !codom then s^"__alt__" else s
 
-let ident oc id = string oc (translate_ident id)
+let name oc s = string oc (translate_name s)
+
+let translate_ident id = translate_name id.elt
+
+let ident oc id = name oc id.elt
 
 let param_id oc idopt =
   match idopt with
@@ -208,7 +215,7 @@ let param_id oc idopt =
 
 let param_ids = list param_id " "
 
-let path = list string "."
+let path = list name "."
 let p_path oc p = path oc p.elt
 
 let alias = Stdlib.ref StrMap.empty
@@ -229,12 +236,12 @@ let rec raw_qident oc {elt=((mp,id) as qid);pos} =
       | Some mp -> raw_qident oc {elt=(mp,id);pos}
       | None ->
         match QidMap.find_opt qid !mapping with
-        | None -> path oc mp; char oc '.'; ident oc {elt=id;pos}
+        | None -> path oc mp; char oc '.'; name oc id
         | Some s -> string oc s
     end
   | _::mp ->
     begin match QidMap.find_opt (mp,id) !mapping with
-    | None -> path oc mp; char oc '.'; ident oc {elt=id;pos}
+    | None -> path oc mp; char oc '.'; name oc id
     | Some s -> string oc s
     end
 

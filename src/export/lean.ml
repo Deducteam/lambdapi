@@ -111,10 +111,7 @@ let typ_arity h =
       end
   | _ -> 0
 
-let is_Set {elt=(_,id);_} =
-  match StrMap.find_opt id !encoding with
-  | Some Set -> true
-  | _ -> false
+let is_Set {elt=(_,id);_} = id = !Stt.sym_Set
 
 let is_typ_Set = function
   | Some{elt=P_Iden(id,_);_} -> is_Set id
@@ -127,13 +124,13 @@ let rec term oc t =
   (*if Logger.log_enabled() then
     log "pp %a" (*Pos.short t.pos*) Pretty.term t;*)
   match t.elt with
-  | P_Meta _ -> wrn t.pos "TODO"; assert false
-  | P_Patt _ -> wrn t.pos "TODO"; assert false
-  | P_Expl _ -> wrn t.pos "TODO"; assert false
+  | P_Meta _ -> assert false
+  | P_Patt _ -> assert false
+  | P_Expl _ -> assert false
   | P_Type -> string oc "Type"
   | P_Wild -> char oc '_'
-  | P_NLit _ -> wrn t.pos "TODO"; assert false
-  | P_SLit _ -> wrn t.pos "TODO"; assert false
+  | P_NLit _ -> assert false
+  | P_SLit _ -> assert false
   | P_Iden(qid,b) -> qident StrSet.empty oc b qid
   | P_Arro(u,v) -> arrow oc u v
   | P_Abst(xs,u) -> abst oc xs u
@@ -230,31 +227,22 @@ let open_mod oc p = string oc "open "; p_path oc p; newline oc
 
 let openings = ref []
 
-(* [is_typ_constr t = true] iff [t] is of the form [Set -> .. -> Set]. *)
-let rec is_typ_constr {elt;_} =
-  match elt with
-  | P_Iden(id,_) -> is_Set id
-  | P_Arro({elt=P_Iden(id,_);_},t) -> is_Set id && is_typ_constr t
-  | _ -> false
-
-(* If [is_typ_constr t], then [replace_Set_by_Type t] returns [Some(u,n)] with
-   [u] a copy of [t] where each occurrence of Set has been replaced by TYPE,
-   and [n>=0] is the number of replacements - 1. Otherwise,
-   [replace_Set_by_Type t = None]. *)
-let replace_Set_by_Type =
-  let n = ref 0 in
-  let rec aux ({elt;_} as t) =
-    match elt with
-    | P_Iden(id,_) when is_Set id -> incr n; {t with elt=P_Type}
-    | P_Arro({elt=P_Iden(id,_);_} as u, v) when is_Set id ->
-      incr n; {t with elt=P_Arro({u with elt=P_Type}, aux v)}
+(* [arity_Set p_sym_arg t] returns [Some n] if [P_Prod(p_sym_arg,t)] is of the
+   form [Set → … → Set] with [n] arrows, and [None] otherwise. *)
+let arity_Set =
+  let rec aux acc t =
+    match t.elt with
+    | P_Iden(id,_) when is_Set id -> Some acc
+    | P_Arro({elt=P_Iden(id,_);_}, t) when is_Set id -> aux (acc+1) t
+    | P_Prod(l,t) -> aux2 acc l t
+    | _ -> raise Exit
+  and aux2 acc l t =
+    match l with
+    | [] -> aux acc t
+    | (ids,a,_)::l when is_typ_Set a -> aux2 (acc + List.length ids) l t
     | _ -> raise Exit
   in
-  fun t -> n := 0; try let u = aux t in Some(u, !n - 1) with Exit -> None
-
-let typ_vars oc n =
-  if n > 0 then
-    (string oc "a0"; for i = 1 to n - 1 do string oc " a"; int oc i done)
+  fun p_sym_arg t -> try aux2 0 p_sym_arg t with Exit -> None
 
 let command oc {elt; pos} =
   begin match elt with
@@ -269,42 +257,60 @@ let command oc {elt; pos} =
   | P_require_as(p,i) -> Stt.alias := StrMap.add i.elt p.elt !Stt.alias
   | P_symbol { p_sym_mod; p_sym_kw=_; p_sym_nam; p_sym_arg; p_sym_typ;
                p_sym_trm; p_sym_prf=_; p_sym_def } ->
-    if not (is_mapped p_sym_nam.elt) then
-        let p_sym_arg = add_class_param p_sym_arg in
-        begin match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
-          | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
-            string oc "nonrec theorem "; ident oc p_sym_nam;
-            top_params_list oc p_sym_arg; string oc " : "; term oc a;
-            string oc " := by apply "; term oc t; newline oc
-          | true, Some t, _, _ ->
-            if List.exists is_opaq p_sym_mod then string oc "opaque "
-            else string oc "@[reducible]\nnoncomputable def ";
-            ident oc p_sym_nam;
-            top_params_list oc p_sym_arg; typopt oc p_sym_typ;
-            string oc " := "; term oc t; newline oc
-          | false, _, [], Some t ->
-            string oc "axiom "; ident oc p_sym_nam; string oc " : ";
-            begin match replace_Set_by_Type t with
-            | None -> term oc t
-            | Some(t,n) -> term oc t;
-              string oc "\n@[instance]\naxiom ne_"; ident oc p_sym_nam;
-              if n > 0 then begin
-                string oc " ("; typ_vars oc n; string oc " : Type)"
-              end;
-              string oc " : Nonempty";
-              if n > 0 then begin
-                string oc " ("; ident oc p_sym_nam; char oc ' ';
-                typ_vars oc n; char oc ')'
-              end
-            end;
-            newline oc
-          | false, _, _, Some t ->
-            string oc "axiom "; ident oc p_sym_nam;
-            string oc " : ∀"; top_params_list oc p_sym_arg; string oc ", ";
-            term oc t; newline oc
-          | _ -> wrn pos "Command not translated."
-        end
-  | _ -> wrn pos "Command not translated."
+    if is_mapped p_sym_nam.elt then () else begin
+      let p_sym_arg' = add_class_param p_sym_arg in
+      match p_sym_def, p_sym_trm, p_sym_arg', p_sym_typ with
+      | true, None, _, _ ->
+        fatal pos "Cannot translate a definition with no explicit term."
+      | false, _, _, None ->
+        fatal pos "Cannot translate a declaration with no type and no \
+                   explicit definition."
+      | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
+        string oc "nonrec theorem "; ident oc p_sym_nam;
+        top_params_list oc p_sym_arg';
+        string oc " : "; term oc a;
+        string oc " := by apply "; term oc t; newline oc
+      | true, Some t, _, _ ->
+        if List.exists is_opaq p_sym_mod then string oc "opaque "
+        else string oc "@[reducible]\nnoncomputable def ";
+        ident oc p_sym_nam;
+        top_params_list oc p_sym_arg';
+        typopt oc p_sym_typ;
+        string oc " := "; term oc t; newline oc
+      | false, _, _, Some t ->
+        string oc "axiom "; ident oc p_sym_nam;
+        let default() =
+          string oc " : ";
+          if p_sym_arg' <> [] then begin
+            string oc "∀"; top_params_list oc p_sym_arg'; string oc ", "
+          end;
+          term oc t
+        in
+        if !parametrized then
+          match arity_Set p_sym_arg t with
+          | None -> default()
+          | Some 0 ->
+            string oc " : Type\n";
+            string oc "@[instance]\naxiom ne_"; ident oc p_sym_nam;
+            string oc " : Nonempty "; ident oc p_sym_nam;
+          | Some n ->
+            (* (a0 .. an-1 : Type) [Nonempty a0] .. [Nonempty an-1] *)
+            let params oc =
+              string oc " (a0";
+              for i=1 to n-1 do string oc " a"; int oc i done;
+              string oc " : Type)";
+              for i=0 to n-1 do
+                string oc " [Nonempty a"; int oc i; char oc ']'
+              done
+            in
+            params oc; string oc " : Type\n";
+            string oc "@[instance]\naxiom ne_"; ident oc p_sym_nam;
+            params oc; string oc " : Nonempty ("; ident oc p_sym_nam;
+            for i=0 to n-1 do string oc " a"; int oc i done; char oc ')'
+        else default();
+        newline oc
+    end
+  | _ -> wrn WLean pos "Command not translated."
   end
 
 let commands oc = Stream.iter (command oc)
@@ -325,9 +331,6 @@ let handle_requires cmds =
   in
   try handle_next_elt() with Stream.Failure -> None
 
-let unset_option oc s =
-  string oc "set_option "; string oc s; string oc " false\n"
-
 (** Main function. *)
 
 let print : string -> p_commands -> unit =
@@ -346,24 +349,16 @@ let print : string -> p_commands -> unit =
         | None -> []
         | Some s -> Str.split space s
       in
+      if !Stt.parametrized then openings := [Pos.none [Stt.theory_class]];
       List.iter
         (fun s -> string oc "import "; string oc s; newline oc) requires;
       match handle_requires cs with
       | None -> ()
       | Some cmd ->
-        newline oc;
-        List.iter (unset_option oc)
-          ["linter.style.header"
-          ;"linter.style.missingEnd"
-          ;"linter.unusedVariables"
-          ;"linter.style.longLine"
-          ;"linter.style.nameCheck"];
         if !openings <> [] then newline oc;
         List.iter (open_mod oc) (List.rev !openings);
         string oc "\nnamespace ";
-        string oc (String.concat "." !Common.Library.root_path);
-        char oc '.';
-        string oc (Filename.chop_extension file);
+        path oc (Common.Library.path_of_file (fun s -> s) file);
         string oc "\n\n";
         command oc cmd;
         commands oc cs

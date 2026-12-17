@@ -11,6 +11,7 @@ DIR="zenon_modulo"
 if [[ "$#" -eq 1 && ("$1" = "clean" || "$1" = "fullclean") ]]; then
   if [[ -d ${DIR} ]]; then find ${DIR} -name '*.lpo' -delete; fi
   if [[ "$1" = "fullclean" ]]; then rm -rf ${DIR}.tar ${DIR}; fi
+  exit 0
 fi
 
 # Rejecting other command line arguments.

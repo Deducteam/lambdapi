@@ -182,7 +182,8 @@ let check_rule : Pos.popt -> sym_rule -> sym_rule =
                   log_subj "sym %s -> pat $%d" s.sym_name i;
                 Stdlib.(s2p := SymMap.add s (a, Some i) !s2p)
               end
-            else wrn pos "%s of arity %d cannot be mapped to $%d of arity %d."
+            else if Logger.log_enabled() then
+              log_subj "%s of arity %d cannot be mapped to $%d of arity %d."
                 s.sym_name a i m.meta_arity
           | _ -> ()
         end

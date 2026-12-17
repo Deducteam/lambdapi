@@ -41,6 +41,26 @@ let remove_impl_args : sym -> term list -> term list = fun s ts ->
   in
   remove s.sym_impl ts
 
+(* [count_non_impl_args s ts = List.length (remove_impl_args s ts)] *)
+let count_non_impl_args (s:sym) (ts:term list): int =
+  let rec aux acc bs ts =
+    match bs, ts with
+    | true::bs , _::ts -> aux acc bs ts
+    | false::bs, _::ts -> aux (acc+1) bs ts
+    | _ -> acc + List.length ts
+  in
+  aux 0 s.sym_impl ts
+
+(* [has_non_impl_arg s ts = count_non_impl_arg s ts > 0] *)
+let has_non_impl_arg s ts =
+  let rec aux bs ts =
+    match bs, ts with
+    | true::bs , _::ts -> aux bs ts
+    | _, [] -> false
+    | _ -> true
+  in
+  aux s.sym_impl ts
+
 (** [iter f t] applies the function [f] to every node of the term [t] with
    bound variables replaced by [Kind]. Note: [f] is called on already unfolded
    terms only. *)

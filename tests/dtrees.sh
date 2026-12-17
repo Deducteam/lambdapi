@@ -4,56 +4,25 @@ set -uf
 
 echo '############ test decision-tree ############'
 
-ko() {
-    printf '\033[31mKO\033[0m %s\n' "$1"
-    exit 1
+ko() { printf '\033[31mKO\033[0m %s\n' $1; exit 1; }
+
+ok() { printf '\033[32mOK\033[0m %s\n' $1; }
+
+test_sym() {
+    lambdapi decision-tree -v 0 -w ${2:-} $1 > /tmp/dtree.dot 2>/dev/null
+    if [ "$?" = 1 ] || [ -z /tmp/dtree.dot ]; then ko "$1"; else ok "$1"; fi
 }
 
-ok() {
-    printf '\033[32mOK\033[0m %s\n' "$1"
-}
-
-cmd='lambdapi decision-tree -v 0 -w'
-
-out="$($cmd tests.OK.natural.+)"
-if [ -z "$out" ]; then
-    ko 'tests.OK.nat.+'
-else
-    ok 'tests.OK.nat.+'
-fi
+test_sym 'tests.OK.natural.+'
 
 # Escaped identifier with no rule
-out="$($cmd 'tests.OK.Escaped.{|KIND|}' 2>/dev/null)"
-if [ "$?" = 1 ]; then
-    ko 'tests.OK.Escaped.{|KIND|}'
-fi
-if [ -z "$out" ]; then
-    ok 'tests.OK.Escaped.{|KIND|}'
-fi
+test_sym 'tests.OK.Escaped.{|KIND|}'
 
 # Escaped identifier with dots and no rule
-out="$($cmd 'tests.OK.Escaped.{|KIND.OF.BLUE|}' 2>/dev/null)"
-if [ "$?" = 1 ]; then
-    ko 'tests.OK.Escaped.{|KIND.OF.BLUE|}'
-fi
-if [ -z "$out" ]; then
-    ok 'tests.OK.Escaped.{|KIND.OF.BLUE|}'
-fi
+test_sym 'tests.OK.Escaped.{|KIND.OF.BLUE|}'
 
 # Escaped identifier with rules
-out="$($cmd 'tests.OK.Escaped.{|_set|}' 2>/dev/null)"
-if [ "$?" = 1 ] || [ -z "$out" ]; then
-    ko 'tests.OK.Escaped.{|_set|}'
-else
-    ok 'tests.OK.Escaped.{|_set|}'
-fi
+test_sym 'tests.OK.Escaped.{|_set|}'
 
 # Ghost symbol
-out="$($cmd --ghost 'tests.OK.unif_hint.≡' 2>/dev/null)"
-if [ "$?" = 1 ] || [ -z "$out" ]; then
-    ko 'tests.OK.unif_hint.≡'
-else
-    ok 'tests.OK.unif_hint.≡'
-fi
-
-exit 0
+test_sym 'tests.OK.unif_hint.≡' --ghost

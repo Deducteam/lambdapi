@@ -8,7 +8,7 @@ let r = "\x1b[0m" (* end bold *)
 let nat_of_string s =
   match int_of_string_opt s with
   | Some k when k >= 0 -> k
-  | _ -> Common.Error.fatal_no_pos "Invalid integer: %s." s
+  | _ -> Common.Error.fatal_no_pos "Invalid non-negative integer: %s." s
 
 let float_of_string s =
   match float_of_string_opt s with
@@ -194,15 +194,26 @@ let opt_record_time =
 let opt_no_warnings =
   { opt_name = "--no-warnings"
   ; opt_short = Some "-w"
-  ; opt_handle = NoArg (fun () -> Common.Error.no_warnings := true)
+  ; opt_handle = NoArg (fun () ->
+        Common.Error.active_warnings := Common.Error.WrnSet.empty)
   ; opt_desc = "Disable the printing of all warnings." }
+
+let opt_warnings =
+  { opt_name = "--warnings="
+  ; opt_short = Some "-w="
+  ; opt_handle = Suffix("WARNINGS", Common.Error.parse_warnings)
+  ; opt_desc =
+{|WARNINGS must be a comma-separated list of signed integers
+  (use "+" to enable, and "-" to disable). Possible integers:|}
+^Common.Error.print_warnings }
 
 let general_options =
   [ opt_debug
   ; opt_verbose
   ; opt_no_colors
   ; opt_record_time
-  ; opt_no_warnings ]
+  ; opt_no_warnings
+  ; opt_warnings ]
 
 (*--------------------------------------------------------------------------*)
 (** Command line options for type-checking *)
@@ -421,10 +432,8 @@ language. Pipe the output to 'dot -Tpng | display' to display it.|}
           Common.Error.fatal_no_pos "Unknown symbol %a.%s."
             Common.Path.pp p id
     in
-    if Timed.(!(sym.Core.Term.sym_rules)) = [] then
-      Common.Error.wrn None "Symbol %s has no rule."
-        sym.Core.Term.sym_name
-    else Format.printf "%a" Tool.Tree_graphviz.to_dot sym
+    if Timed.(!(sym.Core.Term.sym_rules)) <> [] then
+      Format.printf "%a" Tool.Tree_graphviz.to_dot sym
 
 (*-------------------------------------------------------------------------*)
 (** deindex command *)
@@ -634,10 +643,11 @@ let opt_use_notations =
 let opt_only_check_names =
   { opt_name = "--only-check-names"
   ; opt_short = None
-  ; opt_handle = NoArg(fun () ->
-                     check_output [SttRocq;RawRocq;SttLean;RawLean];
-                     Export.Stt.only_check_names := true;
-                     Common.Error.no_warnings := true)
+  ; opt_handle =
+      NoArg(fun () ->
+          check_output [SttRocq;RawRocq;SttLean;RawLean];
+          Export.Stt.only_check_names := true;
+          Common.Error.active_warnings := Common.Error.WrnSet.empty)
   ; opt_desc = "Output on stdout the identifiers that need to be renamed." }
 
 let export_options =
@@ -910,7 +920,7 @@ let cmd_parse =
   match parse_options c.options args with
   | [] -> Common.Error.fatal_no_pos "No file provided."
   | files ->
-    let handle file = ignore (Parsing.Parser.parse_file file) in
+    let handle file = Stream.iter ignore (Parsing.Parser.parse_file file) in
     List.iter handle files
 
 (*-------------------------------------------------------------------------*)

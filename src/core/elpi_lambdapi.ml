@@ -106,8 +106,8 @@ module ElpiError = struct
     | FlexClause -> "Flex Clause"
     | ImplicationPrecedence -> "Implication Precedence"
     | NestedAccumulate -> "Nested Accumulate"
-    in Common.Error.wrn (Option.map Loc.to_pos loc) "Elpi %s warning (%s): %s"
-      component warning_str message
+    in Common.Error.wrn WElpi (Option.map Loc.to_pos loc)
+      "Elpi %s warning (%s): %s" component warning_str message
 
   (** Elpi functions (since 4.0) return a result along with warnings
       and errors encountered. [ElpiError.handle (res,errs,wrns)] raises all
@@ -273,7 +273,7 @@ fun ?pp_ctx ?(ctx=IntMap.empty) pos ~depth st t ->
           st, mk_Vari v
         with Not_found ->
           let elpivarname = Elpi.API.RawData.Constants.show c in
-          Common.Error.wrn pos "readback_term: free_variable %i" c;
+          Common.Error.wrn WElpi pos "readback_term: free_variable %i" c;
           let v = new_var elpivarname in
           st, mk_Vari v end
     | App(c,s,[]) when c == symc ->

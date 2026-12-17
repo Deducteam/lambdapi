@@ -73,9 +73,7 @@ type mode =
       { m_rhs_prv  : bool
       (** True if private symbols are allowed. *)
       ; m_rhs_data : (string, int) Hashtbl.t
-      (** Environment for variables that we know to be bound in the RHS. *)
-      ; mutable m_rhs_new_metas : problem
-      (** Metavariables generated during scoping. *) }
+      (** Environment for variables that we know to be bound in the RHS. *) }
   (** Scoping mode for rewriting rule right-hand sides. *)
   | M_URHS of
       { mutable m_urhs_vars_nb : int
@@ -384,12 +382,13 @@ and scope_head : ?find_sym:find_sym ->
       begin
         match id with
         | None when List.length env = Array.length ts ->
-            wrn pos
-              "Pattern [%a] could be replaced by [_]." Pretty.term t;
+            wrn WPat pos
+              "The pattern (%a) can be replaced by _." Pretty.term t;
         | Some {elt=id;pos} when not (List.mem id d.m_lhs_in_env) ->
             if List.length env = Array.length ts then
-              wrn pos "Pattern variable %s can be replaced by a '_'." id
-            else wrn pos "Pattern variable %s doesn't need to be named." id
+              wrn WPat pos "The pattern variable %s can be replaced by _." id
+            else wrn WPat pos
+                "The pattern variable %s doesn't need to be named." id
         | _ -> ()
       end;
       fresh_patt d (Option.map (fun id -> id.elt) id) ts
@@ -459,7 +458,7 @@ and scope_head : ?find_sym:find_sym ->
       let u =
         scope ?find_sym ~typ (k+1) md ss (Env.add x.elt v a (Some t) env) u in
       if not (occur v u) then
-        wrn x.pos "Useless let-binding (%s is not bound)." x.elt;
+        wrn WLet x.pos "Useless let-binding (%s is not bound)." x.elt;
       mk_LLet (a, t, bind_var v u)
   | (P_LLet(_), M_LHS(_)) ->
       fatal pos "Let-bindings are not allowed in a LHS."
@@ -625,8 +624,7 @@ let scope_rule :
             ; m_urhs_xvars = Hashtbl.create 7 }
     else
       M_RHS{ m_rhs_prv = is_private sym
-           ; m_rhs_data = lhs_indices
-           ; m_rhs_new_metas = new_problem() }
+           ; m_rhs_data = lhs_indices }
   in
   let rhs = scope ~find_sym 0 mode ss Env.empty p_rhs in
   let f i = try Hashtbl.find lhs_arities i with Not_found -> assert false in

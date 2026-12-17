@@ -19,11 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Support for typeclasses using [Elpi](https://github.com/LPCIC/elpi/)
   * Added syntax: two new symbol modifiers `typeclass` and `instance` and individual commands `typeclass/instance qid` to declare a previously defined symbol as a typeclass or instance.
   * typeclass instance search is used in tactics, symbol definitions and queries, upon encountering any unsolvable hole (wildcard or implicit argument)
-
+- Command line option ``-w=`` or ``--warnings`` to enable or disable the printing of some warnings.
 
 ### Fixed
 - Errors in term substitution functions which were leading to some exponential behavior with many have's.
 - Type of symbols associated to the builtin `"change"`.
+- Command `parse` now parses its files: it used to return without reading them, hence never reported syntax errors.
 
 ## 4.0.0 (2026-11-05)
 

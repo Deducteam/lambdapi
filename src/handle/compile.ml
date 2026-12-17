@@ -18,7 +18,7 @@ let source base =
   | false, false ->
       fatal_no_pos {|File "%s.lp" (or .dk) not found.|} base
   | true , true ->
-      wrn None {|Both "%s" and "%s" exist. We take "%s".|}
+      wrn WLp None {|Both "%s" and "%s" exist. We take "%s".|}
         lp_src dk_src lp_src; lp_src
   | true , false -> lp_src
   | false, true -> dk_src

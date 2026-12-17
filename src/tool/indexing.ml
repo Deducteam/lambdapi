@@ -330,8 +330,8 @@ module DB = struct
     end
   else
     begin
-      Common.Error.wrn None "Index file \"%s\" not found (will be created)."
-        filename;
+      Common.Error.wrn WIdx None
+        {|Index file "%s" not found (will be created).|} filename;
       Sym_nameMap.empty, Index.empty
     end
 
