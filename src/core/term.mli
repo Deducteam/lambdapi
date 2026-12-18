@@ -257,6 +257,12 @@ val is_private : sym -> bool
 (** [is_modulo s] tells whether the symbol [s] is modulo some equations. *)
 val is_modulo : sym -> bool
 
+(** [is_c s] tells whether the symbol [s] is commutative. *)
+val is_c : sym -> bool
+
+(** [is_ac s] tells whether the symbol [s] is associative commutative. *)
+val is_ac : sym -> bool
+
 (** Sets and maps of symbols. *)
 module Sym : Map.OrderedType with type t = sym
 module SymSet : Set.S with type elt = sym
@@ -331,6 +337,23 @@ val get_args : term -> term * term list
     of the list of arguments. *)
 val get_args_len : term -> term * term list * int
 
+(** [get_ac f t] destruct [t] as an iterated application of an associative
+    symbol [f]. It does not take the associativity (left or right) to
+    decompose the term. So it applies associativity on the fly.
+    The elements of the list are not of the form [f t1 t2], and the
+    order of arguments is respected (leftmost on top of the list).
+    Returns [t] when [t] is not built on [f] *)
+val get_ac : sym -> term -> term list
+
+(** [add_ac s ts] computes the comb obtained by applying [s] to [ts],
+    taking the associtivity of [s] into account. So it is not an exact
+    inverse of [get_ac]. It is true that [get_ac s (add_ac s l)] is
+    equal to [l] (up to unfolding), [add_ac s (get_ac s t)] is the
+    associative normal form of [t]. *)
+val add_ac : sym -> term list -> term
+
+val on_ac_side : sym -> left:('a->'b) -> right:('a->'b) -> 'a -> 'b
+
 (** Total order on terms. /!\ The comparison of two alpha-equivalent terms may
     be <> 0. For testing alpha-equivalence, use LibTerm.eq_alpha. *)
 val cmp : term cmp
@@ -360,10 +383,6 @@ val mk_Wild : term
 val mk_Plac : bool -> term
 val mk_TRef : term option ref -> term
 val mk_LLet : term * term * binder -> term
-
-(** [mk_Appl_not_canonical t u] builds the non-canonical (wrt. C and AC
-   symbols) application of [t] to [u]. WARNING: to use only in Sign.link. *)
-val mk_Appl_not_canonical : term * term -> term
 
 (** [add_args t args] builds the application of the term [t] to a list
     arguments [args]. When [args] is empty, the returned value is (physically)

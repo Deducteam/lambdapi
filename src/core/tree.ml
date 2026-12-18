@@ -288,8 +288,44 @@ module CM = struct
     | Type
     | Symb(_) -> true
 
-  (** [of_rules rs] transforms rewriting rules [rs] into a clause matrix. *)
-  let of_rules : rule list -> t = fun rs ->
+  (** Rules *)
+
+  (** Rewrite rules which lhs is an AC expression have to be adapted to
+      the way AC matching is implemented. Matched AC expressions are
+      flatened to a list of aliens. So AC patterns have to be a list
+      of patterns, matching consecutive elements of the alien list.
+      This function performs this transformation which updates the
+      list of lhs patterns and hence the arity of the rule.
+      For instance, lhs [s (s p1 p2) (s p3 p4)] (i.e. a rule of arity 2)
+      is transformed into a rule [s p1 p2 p3 p4] (i.e a rule of arity 4
+      which subpatterns are not AC terms). The order of patterns is
+      preserved.
+      For instance, matching [s t1 (s t2 (s t3 t4))] against this rule
+      will attempt to matching: ti againt pi.
+
+      {b NOTE} The AC implementation does not support the case of
+      higher-order AC symbols (i.e. which base type is not atomic, e.g.
+      [s : (A->B)->(A->B)->(A->B)]). A rule with lhs [s p1 (s p2 p3) p4]
+      will not be processed.
+
+      {b NOTE} It must be checked that the arity of the rule is 2 to
+      avoid confusion with rules matching on a partial application
+      [s p --> t], or the above case of higher-order AC symbols.
+
+      {b NOTE} nested AC patterns are not processed either (e.g rule
+      [c (s p1 (s p2 p3)) --> t] will not apply on [c (s (s t1 t2) t3)] *)
+  let fix_ac_arity s r =
+    if r.arity <> 2 then r
+    else
+      let al = List.flatten (List.map (get_ac s) r.lhs) in
+      {r with lhs = al; arity = List.length al}
+
+  (** [of_rules rs] transforms rewriting rules [rs] into a clause matrix.
+      The rules associated to AC symbols have a special treatment, see
+      [fix_ac_arity] *)
+  let of_rules : sym -> rule list -> t = fun s rs ->
+    let rs =
+      if is_ac s then List.map (fun r -> fix_ac_arity s r) rs else rs in
     let r2r ({lhs; xvars_nb; _} as c_rhs) =
       let c_lhs = Array.of_list lhs in
       { c_lhs; c_rhs; cond_pool = CP.empty; c_subst = []; xvars_nb }
@@ -770,7 +806,7 @@ let compile : match_strat -> CM.t -> tree = fun mstrat m ->
 
 (** [set_dtree s rs] resets [s.sym_dtree] with the rules [rs]. *)
 let set_dtree : sym -> rule list -> unit = fun s rs ->
-  let cm = lazy (CM.of_rules rs) in
+  let cm = lazy (CM.of_rules s rs) in
   let tree = lazy (compile s.sym_mstrat (Lazy.force cm)) in
   let cap = lazy (Tree_type.tree_capacity (Lazy.force tree)) in
   s.sym_dtree := (cap, tree)
@@ -779,3 +815,194 @@ let set_dtree : sym -> rule list -> unit = fun s rs ->
 let update (s:sym): unit = set_dtree s !(s.sym_rules)
 
 let add_and_update s rs = set_dtree s (!(s.sym_rules) @ rs)
+
+(********************************************************************)
+(** Interpretation *)
+
+(** A tree is interpreted in a "walk state"
+    [ws = {vars; bound; cursor; vars_id; id_vars; stk}] where [stk] is the
+     stack of terms to match against the tree. [vars] stores the terms
+     that have been matched against either a pattern variable or an
+     internal node of a pattern. It is used to build the rhs substitution
+     of the rule that is applied. [cursor] is the position in [vars] where
+     the next matched term will be stored. [bound] contains the terms of
+     [vars] where allowed bound variables (introduced by higher-order
+     patterns) have already been bound (hence [vars] and [bound] have the
+     same length), to make the free variable test more straightforward.
+     [vars_id] maps the free variables contained in the term to the
+     indexes defined during tree build, and [id_vars] is the inverse
+     mapping of [vars_id]. [bound] remembers the free variables of the
+     terms stored in [vars].  *)
+type walk_state =
+  { vars : term array;
+    bound : mbinder option array;
+    vars_id : int VarMap.t;
+    id_vars : var IntMap.t;
+    cursor : int;
+    stk : term list }
+
+let init_walk capacity stk =
+  let vars = Array.make capacity mk_Kind in (* dummy terms *)
+  let bound = Array.make capacity None in
+  {vars; bound; vars_id=VarMap.empty; id_vars=IntMap.empty; cursor=0; stk}
+
+let walk_leaf
+    : walk_state -> Tree_type.rhs_substit -> rule -> term*term list =
+ fun ws rhs_subst r ->
+  let {vars; bound; id_vars; stk; _ } = ws in
+  (* Allocate an environment where to place terms coming from the
+     pattern variables for the action. *)
+  assert (List.length rhs_subst = r.vars_nb);
+  let env_len = r.vars_nb + r.xvars_nb in
+  let env = Array.make env_len None in
+  (* Retrieve terms needed in the action from the [vars] array. *)
+  let f (pos, (slot, xs)) =
+    match bound.(pos) with
+    | Some(_) -> env.(slot) <- bound.(pos)
+    | None    ->
+        let var id = try IntMap.find id id_vars
+                     with Not_found -> assert false in
+        let xs = Array.map var xs in
+        env.(slot) <- Some(bind_mvar xs vars.(pos))
+  in
+  List.iter f rhs_subst;
+  (* Complete the array with fresh meta-variables if needed. *)
+  for i = r.vars_nb to env_len - 1 do
+    env.(i) <- Some(bind_mvar [||] (mk_Plac false))
+  done;
+  subst_patt env r.rhs, stk
+
+let walk_cond_nl eq_modulo ws ((i,vi), (j,vj)) =
+  let {vars; id_vars; _} = ws in
+  let var id = try IntMap.find id id_vars
+               with Not_found -> assert false in
+  let vj = Array.map var vj in
+  let bj = bind_mvar vj vars.(j) in
+  let vi = Array.map (fun id -> mk_Vari (var id)) vi in
+  let tj = msubst bj vi in
+  eq_modulo vars.(i) tj
+
+let walk_cond_fv snf ws (i,xs) =
+  let {vars; bound; id_vars; _} = ws in
+  let allowed =
+    (* Variables that are allowed in the term. *)
+    let fn id =
+      try IntMap.find id id_vars with Not_found -> assert false
+    in
+    Array.map fn xs
+  in
+  let forbidden =
+    (* Term variables forbidden in the term. *)
+    IntMap.filter (fun id _ -> not (Array.mem id xs)) id_vars
+  in
+  (* Ensure there are no variables from [forbidden] in [b]. *)
+  let no_forbidden b =
+    not (IntMap.exists (fun _ x -> occur_mbinder x b) forbidden)
+  in
+  (* We first attempt to match [vars.(i)] directly. *)
+  let b = bind_mvar allowed vars.(i) in
+  if no_forbidden b
+  then (bound.(i) <- Some b; true)
+  else
+    (* As a last resort we try matching the SNF. *)
+    let b = bind_mvar allowed (snf vars.(i)) in
+    if no_forbidden b
+    then (bound.(i) <- Some b; true)
+    else false
+
+let walk_node whnf_matched ws node =
+  let (swap,children,store,abstraction,default,product) = node in
+  let {vars; vars_id; id_vars; cursor; stk; _} = ws in
+  match List.destruct stk swap with
+  | exception Not_found     -> None
+  | (left, examined, right) ->
+      if TCMap.is_empty children && abstraction = None && product = None
+      then (* No specialisation tree, try directly default case. *)
+        match default with
+        | None -> None
+        | Some t ->
+            let cursor =
+              if store then (vars.(cursor) <- examined; cursor + 1)
+              else cursor
+            in
+            let stk = List.reconstruct left [] right in
+            Some(t,{ws with cursor; stk})
+      else
+        let (t,args) = whnf_matched store examined in
+        let cursor =
+          if store then (vars.(cursor) <- add_args t args; cursor + 1)
+          else cursor
+        in
+          (* [default ()] carries on the matching on the default branch of the
+             tree. Nothing is added to the stack. *)
+        let default () =
+            match default with
+            | None -> None
+            | Some d ->
+                let stk = List.reconstruct left [] right in
+                Some(d,{ws with stk; cursor})
+        in
+          (* [walk_binder a  b  id tr]  matches  on  binder  [b]  of type  [a]
+             introducing variable  [id] and branching  on tree [tr].  The type
+             [a] and [b] substituted are re-inserted in the stack.*)
+        let walk_binder a b id tr =
+            let (bound, body) = unbind b in
+            let vars_id = VarMap.add bound id vars_id in
+            let id_vars = IntMap.add id bound id_vars in
+            let stk = List.reconstruct left (a::body::args) right in
+            Some(tr, {ws with stk; cursor; vars_id; id_vars })
+        in
+        match t with
+          | Type       ->
+              begin
+                match TCMap.find TC.Type children with
+                | matched ->
+                    let stk = List.reconstruct left args right in
+                    Some(matched,{ws with stk; cursor})
+                | exception Not_found -> default ()
+              end
+          | Symb(s)    ->
+              let cons = TC.Symb(s.sym_path, s.sym_name, List.length args) in
+              begin
+                (* Get the next sub-tree. *)
+                match TCMap.find cons children with
+                | matched ->
+                    (* Re-insert the arguments the symbol is applied to in the
+                       stack. *)
+                    let stk = List.reconstruct left args right in
+                    Some(matched, {ws with stk; cursor})
+                |exception Not_found -> default ()
+              end
+          | Vari(x)    ->
+              begin
+                try
+                  let id = VarMap.find x vars_id in
+                  let matched = TCMap.find (TC.Vari(id)) children in
+                  (* Re-insert the arguments the variable is applied to in the
+                     stack. *)
+                  let stk = List.reconstruct left args right in
+                  Some(matched,{ws with stk; cursor })
+                with Not_found -> default ()
+              end
+          | Abst(a, b) ->
+              begin
+                match abstraction with
+                | None        -> default ()
+                | Some(id,tr) -> walk_binder a b id tr
+              end
+          | Prod(a, b) ->
+              begin
+                match product with
+                | None        -> default ()
+                | Some(id,tr) -> walk_binder a b id tr
+              end
+          | Kind
+          | Patt _
+          | Meta(_, _) -> default ()
+          | Plac _     -> assert false
+             (* Should not appear in typechecked terms. *)
+          | TRef(_)    -> assert false (* Should be reduced by [whnf_stk]. *)
+          | Appl(_)    -> assert false (* Should be reduced by [whnf_stk]. *)
+          | LLet(_)    -> assert false (* Should be reduced by [whnf_stk]. *)
+          | Bvar _     -> assert false
+          | Wild       -> assert false (* Should not appear in terms. *)

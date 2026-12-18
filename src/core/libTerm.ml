@@ -1,7 +1,7 @@
 (** Basic operations on terms. *)
 
 open Term
-open Lplib open Extra
+open Lplib open Extra open Base
 
 (** [is_kind t] tells whether [t] is of the form Π x1, .., Π xn, TYPE. *)
 let rec is_kind : term -> bool = fun t ->
@@ -177,7 +177,14 @@ let eq_alpha =
     | Prod(a1,b1), Prod(a2,b2)
     | Abst(a1,b1), Abst(a2,b2) ->
         eq a1 a2; let _,b1,b2 = Term.unbind2 b1 b2 in eq b1 b2
-    | Appl(a1,b1), Appl(a2,b2) -> eq a1 a2; eq b1 b2
+    | Appl(a1,b1), Appl(a2,b2) ->
+        (match get_args a1, get_args a2 with
+         | (Symb f,[_]),(Symb g,[_]) when f==g && is_ac f ->
+             let al = get_ac f a in
+             let bl = get_ac f b in
+             if List.length al <> List.length bl then raise Exit;
+             List.iter2 eq al bl
+         | _ -> eq a1 a2; eq b1 b2)
     | Meta(m1,a1), Meta(m2,a2) when m1 == m2 -> Array.iter2 eq a1 a2
     | LLet(a1,t1,u1), LLet(a2,t2,u2) ->
         eq a1 a2; eq t1 t2; let _,u1,u2 = Term.unbind2 u1 u2 in eq u1 u2
@@ -238,3 +245,95 @@ let count_products :
     | Prod(_,b), false::impl -> count false impl (acc + 1) (subst b mk_Kind)
     | _ -> if is_norm then acc else count true impl acc (norm c t)
   in count false impl 0
+
+
+(** {1 A total order on terms.}
+    It is stable by reduction because it compares normal forms.
+    However it is not stable by instantiation (of Meta) and mutation (TRef).
+    For efficiency reasons it proceeds like the conversion test:
+    the normal form is computed lazily, by performing weak head
+    reduction and comparing heads. If heads have the same constructor
+    proceed recursively on subterms (left to right lexico order). If
+    they differ, they are ordered according to the constructor tag.
+
+    Note: bound variables are greater than free variable. Hence, in
+      [λx. λy. f(x,y,z)], we have [z<x<y] because [x] becomes free before [y].
+
+    Currently, it is not antisymmetric: instances of the same Meta are all
+    equal. Patt are ordered by their position, and undefined TRefs are
+    deemed equal. This should not be an issue since we cannot match against
+    those constructors. *)
+
+(** Comparing binders, with sharing when no reduction is performed *)
+let cmp_binder cmp b1 b2 =
+  (* [x] is always greater than the variables in [b1] and [b2],
+     so the order does not depend on the choice of [x]. *)
+  let (x,t1,t2) = unbind2 b1 b2 in
+  let (c,t1',t2') = cmp t1 t2 in
+  let b1' = if t1==t1' then b1 else bind_var x t1' in
+  let b2' = if t2==t2' then b2 else bind_var x t2' in
+  (c, b1', b2')
+
+(** [norm_cmp norm a b] compares terms [a] and [b] which are {b assumed to
+    be in whnf}. Both terms are split into a head and a stack of arguments.
+    Arity (length of stack) is compared first, then heads are normalized and
+    compared as necessary, and finally arguments are compared in a
+    lexicographic order. The function returns the result of the comparison,
+    and the reducts of [a] and [b] that could be discriminated.
+
+    {b NOTE:} Heads are compared according to the tag of their
+    head constructor (cf function [cmp_tag]).
+
+    {b NOTE:} the AC case is slightly optimized. *)
+let norm_cmp norm : term effectful_comparison_function =
+  let rec cmp t1 t2 = cmp_hnf (norm t1) (norm t2)
+
+  and cmp_hnf t1 t2 =
+    match get_args t1, get_args t2 with
+    (* AC case *)
+    | (Symb f,[_;_]),(Symb g,[_;_]) when f==g && is_ac f ->
+        let l1 = get_ac f t1 in
+        let l2 = get_ac f t2 in
+        sharing_lex pure_compare (lex_list cmp_hnf)
+          (fun _ l -> add_ac f l)
+          t1 t2 (List.length l1,l1) (List.length l2,l2)
+    (* Non-AC case *)
+    | (h1,stk1), (h2,stk2) ->
+        (* 3-way lexico: first compare # of arguments, then the head, and
+           the arguments (left to right) *)
+        sharing_lex3 pure_compare cmp_head (lex_list cmp)
+          (fun _ h stk -> add_args h stk)
+          t1 t2 (List.length stk1, h1,stk1) (List.length stk2, h2, stk2)
+
+  and cmp_head t1 t2 =
+    match unfold t1, unfold t2 with
+    (* Diagonal cases *)
+    | Vari x, Vari x' -> (compare_vars x x',t1,t2)
+    | Type, Type
+    | Kind, Kind
+    | Wild, Wild -> (0,t1,t2)
+    | Symb s, Symb s' -> (Sym.compare s s', t1,t2)
+    | Prod(t,u), Prod(t',u') ->
+        sharing_lex cmp (cmp_binder cmp)
+          (fun t u->mk_Prod(t,u)) t1 t2 (t,u) (t',u')
+    | Abst(t,u), Abst(t',u') ->
+        sharing_lex cmp (cmp_binder cmp)
+          (fun t u->mk_Abst(t,u)) t1 t2 (t,u) (t',u')
+    | LLet(a,t,u), LLet(a',t',u') ->
+        sharing_lex3 cmp cmp (cmp_binder cmp)
+          (fun a t u->mk_LLet(a,t,u)) t1 t2 (a,t,u) (a',t',u')
+    (* Non antisymmetric case: Meta. We could compare the instances
+       but it does not seem useful *)
+    | Meta(m,_ts), Meta(m',_ts') -> (Meta.compare m m', t1, t2)
+    | Patt(i,_,_), Patt(i',_,_) -> (Stdlib.compare i i', t1, t2)
+    | TRef _, TRef _ -> (0,t1,t2)
+    (* Absurd cases *)
+    | Appl _, _ | _, Appl _ -> assert false
+    | Bvar _, _ | _, Bvar _ -> assert false
+    (* Non-diagonal cases *)
+    | t, t' -> (Base.cmp_tag t t', t, t') in
+
+ (* assuming here that t1 and t2 are normalized,
+    otherwise call cmp. Maybe we can check... *)
+  fun t1 t2 -> cmp_hnf t1 t2
+
