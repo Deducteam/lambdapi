@@ -32,8 +32,9 @@ let lia_gt = ref dummy_trm
 let top_i = ref dummy_trm
 
 (** Implicit arguments of the arithmetic operators found in the goal. They are
-    empty for the operators of oring_norm.lp (on ℤ), and [R; r] for the generic
-    operators of ORing.lp ([R] the carrier and [r] the ORing instance). *)
+    empty for the operators of oring_norm.lp (on ℤ), and [R; r] for the
+    generic operators of ORing.lp ([R] the carrier and [r] the
+    ORing instance). *)
 let ring_args : term list option ref = ref None
 
 (** [set_ring args] records the implicit arguments [args] of an operator. *)
@@ -247,24 +248,13 @@ let abst_exp: (int -> term) -> term -> (term -> term) =
         let l' = abst_exp l and r' = abst_exp r in
         fun env -> binop !abst_mul (l' env) (r' env)
     | _ ->
-    match int_lit e with
-    | Some c -> fun _env -> unop !abst_cst c
-    | None ->
-    match ring_cst e with
-    | Some c -> fun _env -> c
-    | None ->
-    match e with
-    | Symb _ as s -> begin (* non utilisé? *)
-      try
-        let c = ignore (Print.int_of_term s); s in
-        fun _env -> unop !abst_cst c
-      with Print.Not_a_nat ->
-        let e' = as_int (get_var s) in
-        fun _env -> unop !abst_var e'
-      end
-    | e ->
-        let e' = as_int (get_var e) in
-        fun _env -> unop !abst_var e'
+        match int_lit e with
+        | Some c -> fun _env -> unop !abst_cst c
+        | None ->
+            match ring_cst e with
+            | Some c -> fun _env -> c
+            | None -> let e' = as_int (get_var e) in
+                      fun _env -> unop !abst_var e'
   in abst_exp
 
 (** [is_zint t] checks if [t] is the representation of ℤ in Set *)
