@@ -1,6 +1,6 @@
 (library
- (name lia)
- (public_name lambdapi.lia)
+ (name arith)
+ (public_name lambdapi.arith)
  (modules :standard)
  (libraries zarith lambdapi.core lambdapi.lplib)
  (wrapped false))
