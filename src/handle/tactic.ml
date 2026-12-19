@@ -214,6 +214,7 @@ type tactic =
   | T_have
   | T_induction
   | T_orelse
+  | T_oring
   | T_print
   | T_refine
   | T_reflexivity
@@ -252,6 +253,7 @@ let get_config (ss:Sig_state.t) (pos:Pos.popt) : config =
   add "have" T_have;
   add "induction" T_induction;
   add "orelse" T_orelse;
+  add "oring" T_oring;
   add "print" T_print;
   add "refine" T_refine;
   add "reflexivity" T_reflexivity;
@@ -439,6 +441,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             | T_orelse, [t1;t2] ->
               ps, mk(P_tac_orelse(tac_eval t1, tac_eval t2))
             | T_orelse, _ -> assert false
+            | T_oring, _ -> ps, mk P_tac_oring
             | T_print, [t] ->
               let arg =
                 match unfold t with
@@ -725,6 +728,13 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
                             to be typable are not satisfiable." term t
       end
   | P_tac_induction -> tac_induction pos ss ps gt gs
+  | P_tac_oring ->
+      let as_int k = Scope.scope_term false ss env
+                       (Pos.make None (P_NLit([], string_of_int k))) in
+      let _ = Simpl.lia_init ss pos in
+      let g' = Simpl.abst_prop as_int gt.goal_type in
+      let _idmap = Env.names gt.goal_hyps in
+      tac_refine pos ss ps gt gs (new_problem()) g'
   | P_tac_refine pt -> tac_refine pos ss ps gt gs (new_problem()) (scope pt)
   | P_tac_refl ->
       begin

@@ -73,6 +73,7 @@ type token =
   | OPAQUE
   | OPEN
   | ORELSE
+  | ORING
   | POSTFIX
   | PREFIX
   | PRINT
@@ -219,6 +220,7 @@ let is_keyword = function
   | "opaque"
   | "open"
   | "orelse"
+  | "oring"
   | "postfix"
   | "prefix"
   | "print"
@@ -363,6 +365,7 @@ let rec token ~allow_rocq_syntax lb =
   | "opaque" -> OPAQUE
   | "open" -> OPEN
   | "orelse" -> ORELSE
+  | "oring" -> ORING
   | "postfix" -> POSTFIX
   | "prefix" -> PREFIX
   | "print" -> PRINT
