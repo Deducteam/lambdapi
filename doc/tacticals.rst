@@ -47,8 +47,8 @@ builtins:
    builtin "generalize" ≔ …; // : Π [l] [a:U l], η a → T
    builtin "have" ≔ …; // : String → Π [l] [a:U l], η a → T  
    builtin "induction" ≔ …; // : T
-   builtin "lia_simpl" ≔ …; // : T
    builtin "orelse" ≔ …; // : T → T → T
+   builtin "oring" ≔ …; // : T
    builtin "print" ≔ …; // : String → T
    builtin "refine" ≔ …; // : String → T
    builtin "reflexivity" ≔ …; // : T

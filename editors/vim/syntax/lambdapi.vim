@@ -63,7 +63,6 @@ syntax keyword KeywordOK contained injective
 syntax keyword KeywordOK contained instance
 syntax keyword KeywordOK contained left
 syntax keyword KeywordOK contained let
-syntax keyword KeywordOK contained lia_simpl
 syntax keyword KeywordOK contained locate
 syntax keyword KeywordOK contained notation
 syntax keyword KeywordOK contained off
@@ -71,6 +70,7 @@ syntax keyword KeywordOK contained on
 syntax keyword KeywordOK contained opaque
 syntax keyword KeywordOK contained open
 syntax keyword KeywordOK contained orelse
+syntax keyword KeywordOK contained oring
 syntax keyword KeywordOK contained prefix
 syntax keyword KeywordOK contained print
 syntax keyword KeywordOK contained private
@@ -140,7 +140,6 @@ syntax keyword KeywordKO contained injective
 syntax keyword KeywordKO contained instance
 syntax keyword KeywordKO contained left
 syntax keyword KeywordKO contained let
-syntax keyword KeywordKO contained lia_simpl
 syntax keyword KeywordKO contained location
 syntax keyword KeywordKO contained notation
 syntax keyword KeywordKO contained off
@@ -148,6 +147,7 @@ syntax keyword KeywordKO contained on
 syntax keyword KeywordKO contained opaque
 syntax keyword KeywordKO contained open
 syntax keyword KeywordKO contained orelse
+syntax keyword KeywordKO contained oring
 syntax keyword KeywordKO contained prefix
 syntax keyword KeywordKO contained print
 syntax keyword KeywordKO contained private

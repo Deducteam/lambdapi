@@ -69,11 +69,11 @@ type token =
   | INJECTIVE
   | INSTANCE
   | LET
-  | LIA_SIMPL
   | NOTATION
   | OPAQUE
   | OPEN
   | ORELSE
+  | ORING
   | POSTFIX
   | PREFIX
   | PRINT
@@ -220,6 +220,7 @@ let is_keyword = function
   | "opaque"
   | "open"
   | "orelse"
+  | "oring"
   | "postfix"
   | "prefix"
   | "print"
@@ -358,13 +359,13 @@ let rec token ~allow_rocq_syntax lb =
   | "instance" -> INSTANCE
   | "left" -> SIDE(Pratter.Left)
   | "let" -> LET
-  | "lia_simpl" -> LIA_SIMPL
   | "notation" -> NOTATION
   | "off" -> SWITCH(false)
   | "on" -> SWITCH(true)
   | "opaque" -> OPAQUE
   | "open" -> OPEN
   | "orelse" -> ORELSE
+  | "oring" -> ORING
   | "postfix" -> POSTFIX
   | "prefix" -> PREFIX
   | "print" -> PRINT

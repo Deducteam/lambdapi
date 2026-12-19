@@ -69,7 +69,6 @@ let string_of_token =
   | INT _ -> q"integer"
   | LAMBDA -> q"λ"
   | LET -> q"let"
-  | LIA_SIMPL -> q"lia_simpl"
   | L_CU_BRACKET -> q"{"
   | L_PAREN -> q"("
   | L_SQ_BRACKET -> q"["
@@ -77,6 +76,7 @@ let string_of_token =
   | OPAQUE -> q"opaque"
   | OPEN -> q"open"
   | ORELSE -> q"orelse"
+  | ORING -> q"oring"
   | PI -> q"Π"
   | POSTFIX -> q"postfix"
   | PREFIX -> q"prefix"
@@ -1108,6 +1108,7 @@ and proof (lb:'token lexbuf): p_proof * p_proof_end =
   | HAVE
   | INDUCTION
   | ORELSE
+  | ORING
   | REFINE
   | REFLEXIVITY
   | REMOVE
@@ -1172,7 +1173,7 @@ and proof_end (l:p_proof) (lb:'token lexbuf): p_proof * p_proof_end =
 
 and tactic_tks() =
   [ADMIT;ALL_HYPS;APPLY;ASSUME;ASSUMPTION;CHANGE;EVAL;FAIL;FIRST_HYP;FOCUS;
-   GENERALIZE;HAVE;INDUCTION;LIA_SIMPL;ORELSE;REFINE;REFLEXIVITY;REMOVE;
+   GENERALIZE;HAVE;INDUCTION;ORELSE;ORING;REFINE;REFLEXIVITY;REMOVE;
    REPEAT;REWRITE;SET;SIMPLIFY;SOLVE;SYMMETRY;TRY;WHY3] @ (query_tks())
 and tactic (lb:'token lexbuf): p_tactic =
   if log_enabled() then log "%s" __FUNCTION__;
@@ -1254,16 +1255,16 @@ and tactic (lb:'token lexbuf): p_tactic =
       let pos1 = current_pos lb in
       consume_token lb;
       make_pos pos1 P_tac_induction
-  | LIA_SIMPL ->
-      let pos1 = current_pos lb in
-      consume_token lb;
-      make_pos pos1 P_tac_lia_simpl
   | ORELSE ->
       let pos1 = current_pos lb in
       consume_token lb;
       let t1 = tactic lb in
       let t2 = tactic lb in
       extend_pos lb (*__FUNCTION__*) pos1 (P_tac_orelse(t1,t2))
+  | ORING ->
+      let pos1 = current_pos lb in
+      consume_token lb;
+      make_pos pos1 P_tac_oring
   | REFINE ->
       let pos1 = current_pos lb in
       consume_token lb;

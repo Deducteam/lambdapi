@@ -10,7 +10,7 @@ require tests.OK.Z as Int;
 
    The instance of the integers of tests.OK.Z is in tests.OK.ZasORing, and
    the simplification of linear expressions in an ordered ring, used by the
-   tactic lia_simpl, in tests.OK.lia. */
+   tactic oring, in tests.OK.oring_norm. */
 
 /* ------------------------------------------------------------------------
    0. The structure
@@ -19,7 +19,7 @@ require tests.OK.Z as Int;
 /* The fields are the operations of the ring, the (large and strict) orders
    le and lt, the embedding ofZ of the integers of tests.OK.Z (ofZ k is k
    times the unit), and the basic properties used in the proofs of
-   tests.OK.lia (named after the corresponding lemmas of tests.OK.Z):
+   tests.OK.oring_norm (named after the corresponding lemmas of tests.OK.Z):
 
      add_com    +_com           mul_com    *_com
      add_assoc  +_assoc         mul_assoc  *_assoc
@@ -34,11 +34,11 @@ require tests.OK.Z as Int;
    to non-negative (resp. positive) elements (ofZ_le, ofZ_lt).
 
    The orders are propositions, and not computed by a comparison function:
-   the tests done by tests.OK.lia compute on integers, so that the orders of
+   the tests done by tests.OK.oring_norm compute on integers, so that the orders of
    the ring need not be decidable (as for the axiomatic reals of
    tests.OK.Real).
 
-   The other properties used in tests.OK.lia (neg_mul_l, *_distr_r,
+   The other properties used in tests.OK.oring_norm (neg_mul_l, *_distr_r,
    sub_≤, ofZ_opp, ...) are derived from these ones in section 1. */
 
 (R: Set) inductive

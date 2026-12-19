@@ -12,7 +12,7 @@ let trm_empty = ref dummy_trm
 let trm_cons = ref dummy_trm
 let sym_add, abst_add = ref dummy_sym, ref dummy_trm
 let sym_sub, abst_sub = ref dummy_sym, ref dummy_trm
-let sym_mul, abst_lmul, abst_rmul = ref dummy_sym,ref dummy_trm,ref dummy_trm
+let sym_mul, abst_mul = ref dummy_sym, ref dummy_trm
 let sym_opp, abst_opp = ref dummy_sym, ref dummy_trm
 let sym_ofZ : sym option ref = ref None
 let sym_zero : sym option ref = ref None
@@ -32,7 +32,7 @@ let lia_gt = ref dummy_trm
 let top_i = ref dummy_trm
 
 (** Implicit arguments of the arithmetic operators found in the goal. They are
-    empty for the operators of lia.lp (on ℤ), and [R; r] for the generic
+    empty for the operators of oring_norm.lp (on ℤ), and [R; r] for the generic
     operators of ORing.lp ([R] the carrier and [r] the ORing instance). *)
 let ring_args : term list option ref = ref None
 
@@ -92,8 +92,7 @@ let _ =
 
   register "abst_add"; (* G → G → G *)
   register "abst_sub"; (* G → G → G *)
-  register "abst_lmul"; (* Z → Z → G : coefficient, expression *)
-  register "abst_rmul"; (* Z → Z → G : expression, coefficient *)
+  register "abst_mul"; (* G → G → G *)
   register "abst_opp"; (* G → G *)
   register "abst_var"; (* Z -> G *)
   register "abst_cst"; (* Z -> G *)
@@ -161,8 +160,7 @@ let lia_init: Sig_state.t -> Pos.popt -> unit =
 
   abst_add := mk_Symb (Builtin.get ss pos [] "abst_add");
   abst_sub := mk_Symb (Builtin.get ss pos [] "abst_sub");
-  abst_lmul := mk_Symb (Builtin.get ss pos [] "abst_lmul");
-  abst_rmul := mk_Symb (Builtin.get ss pos [] "abst_rmul");
+  abst_mul := mk_Symb (Builtin.get ss pos [] "abst_mul");
   abst_opp := mk_Symb (Builtin.get ss pos [] "abst_opp");
   abst_cst := mk_Symb (Builtin.get ss pos [] "abst_cst");
   abst_var := mk_Symb (Builtin.get ss pos [] "abst_var");
@@ -245,14 +243,9 @@ let abst_exp: (int -> term) -> term -> (term -> term) =
     | _, _, Some [a], _ ->
         let a' = abst_exp a in
         fun env -> unop !abst_opp (a' env)
-    | _, _, _, Some [l; r] when int_lit l <> None ->
-        let k = match int_lit l with Some k -> k | None -> assert false in
-        let r' = as_int (get_var r) in
-        fun _env -> binop !abst_lmul k r'
-    | _, _, _, Some [l; r] when int_lit r <> None ->
-        let k = match int_lit r with Some k -> k | None -> assert false in
-        let l' = as_int (get_var l) in
-        fun _env -> binop !abst_rmul l' k
+    | _, _, _, Some [l; r] ->
+        let l' = abst_exp l and r' = abst_exp r in
+        fun env -> binop !abst_mul (l' env) (r' env)
     | _ ->
     match int_lit e with
     | Some c -> fun _env -> unop !abst_cst c
@@ -291,7 +284,7 @@ let abst_prop: (int -> term) -> term -> term =
     | Symb s, [a; l; r] when s == !sym_eq && is_zint a ->
         let l' = abst_exp as_int l and r' = abst_exp as_int r in
         if !zint_set = None && !ring_args = None then
-          failwith "lia_simpl: no ring operation in the goal";
+          failwith "oring: no ring operation in the goal";
         fun env -> quadop !lia_eq env (l' env) (r' env) !top_i
     | _ ->
     match List.find_map Fun.id
