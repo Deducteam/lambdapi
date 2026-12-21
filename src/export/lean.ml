@@ -101,25 +101,6 @@ let check_names {elt;_} =
 
 (** Translation of terms. *)
 
-let typ_arity h =
-  match h.elt with
-  | P_Iden({elt=(_,sym_name);_},true) when !stt ->
-      begin
-        match StrMap.find_opt sym_name !tvs_map with
-        | None -> 0
-        | Some n -> n
-      end
-  | _ -> 0
-
-let is_Set {elt=(_,id);_} = id = !Stt.sym_Set
-
-let is_typ_Set = function
-  | Some{elt=P_Iden(id,_);_} -> is_Set id
-  | _ -> false
-
-let nonempty oc =
-  List.iter (fun id -> string oc " [Nonempty "; param_id oc id; char oc ']')
-
 let rec term oc t =
   (*if Logger.log_enabled() then
     log "pp %a" (*Pos.short t.pos*) Pretty.term t;*)
@@ -140,16 +121,7 @@ let rec term oc t =
     string oc " := "; term oc u; string oc " ; "; term oc v
   | P_Wrap u -> term oc u
   | P_Appl _ ->
-      let default h ts =
-        paren oc h; char oc ' ';
-        let ts =
-          let n = typ_arity h in
-          if n <= 0 then ts else
-            let l1,l2 = List.cut ts n in
-            l1 @ List.init n (fun _ -> P.wild) @ l2
-        in
-        list paren " " oc ts
-      in
+      let default h ts = paren oc h; char oc ' '; list paren " " oc ts in
       app t default
         (fun h ts expl builtin ->
           match !use_notations, !use_implicits && not expl, builtin, ts with
@@ -172,7 +144,7 @@ and arrow oc u v = paren oc u; string oc " -> "; term oc v
 and abst oc xs u =
   string oc "fun"; params_list_in_abs oc xs; string oc " => "; term oc u
 and prod oc xs u =
-  string oc "∀"; params_list_in_prod oc xs; string oc ", "; term oc u
+  string oc "∀"; params_list_in_abs oc xs; string oc ", "; term oc u
 
 and paren oc t =
   let default() = char oc '('; term oc t; char oc ')' in
@@ -197,20 +169,7 @@ and params oc ((ids,t,b) as x) =
   | false, Some _ -> char oc '('; raw_params oc x; char oc ')'
   | false, None -> param_ids oc ids
 
-and top_params oc ((ids,a,_) as x) =
-  params oc x; if is_typ_Set a then nonempty oc ids
-
 and params_list oc = List.iter (prefix " " params oc)
-
-and top_params_list oc = List.iter (prefix " " top_params oc)
-
-(* same as top_params_list but avoid some parentheses *)
-and params_list_in_prod oc l =
-  match l with
-  | [(ids,a,_) as x] ->
-    if is_typ_Set a then (char oc ' '; params oc x; nonempty oc ids)
-    else params_list_in_abs oc l
-  | _ -> top_params_list oc l
 
 (* same as params_list but avoid some parentheses *)
 and params_list_in_abs oc l =
@@ -226,23 +185,6 @@ let req_mod oc p = string oc "import "; p_path oc p; newline oc
 let open_mod oc p = string oc "open "; p_path oc p; newline oc
 
 let openings = ref []
-
-(* [arity_Set p_sym_arg t] returns [Some n] if [P_Prod(p_sym_arg,t)] is of the
-   form [Set → … → Set] with [n] arrows, and [None] otherwise. *)
-let arity_Set =
-  let rec aux acc t =
-    match t.elt with
-    | P_Iden(id,_) when is_Set id -> Some acc
-    | P_Arro({elt=P_Iden(id,_);_}, t) when is_Set id -> aux (acc+1) t
-    | P_Prod(l,t) -> aux2 acc l t
-    | _ -> raise Exit
-  and aux2 acc l t =
-    match l with
-    | [] -> aux acc t
-    | (ids,a,_)::l when is_typ_Set a -> aux2 (acc + List.length ids) l t
-    | _ -> raise Exit
-  in
-  fun p_sym_arg t -> try aux2 0 p_sym_arg t with Exit -> None
 
 let command oc {elt; pos} =
   begin match elt with
@@ -267,48 +209,22 @@ let command oc {elt; pos} =
                    explicit definition."
       | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
         string oc "nonrec theorem "; ident oc p_sym_nam;
-        top_params_list oc p_sym_arg';
+        params_list oc p_sym_arg';
         string oc " : "; term oc a;
-        string oc " := by apply "; term oc t; newline oc
+        string oc " := by exact "; term oc t; newline oc
       | true, Some t, _, _ ->
         if List.exists is_opaq p_sym_mod then string oc "opaque "
         else string oc "@[reducible]\nnoncomputable def ";
         ident oc p_sym_nam;
-        top_params_list oc p_sym_arg';
+        params_list oc p_sym_arg';
         typopt oc p_sym_typ;
         string oc " := "; term oc t; newline oc
       | false, _, _, Some t ->
-        string oc "axiom "; ident oc p_sym_nam;
-        let default() =
-          string oc " : ";
-          if p_sym_arg' <> [] then begin
-            string oc "∀"; top_params_list oc p_sym_arg'; string oc ", "
-          end;
-          term oc t
-        in
-        if !parametrized then
-          match arity_Set p_sym_arg t with
-          | None -> default()
-          | Some 0 ->
-            string oc " : Type\n";
-            string oc "@[instance]\naxiom ne_"; ident oc p_sym_nam;
-            string oc " : Nonempty "; ident oc p_sym_nam;
-          | Some n ->
-            (* (a0 .. an-1 : Type) [Nonempty a0] .. [Nonempty an-1] *)
-            let params oc =
-              string oc " (a0";
-              for i=1 to n-1 do string oc " a"; int oc i done;
-              string oc " : Type)";
-              for i=0 to n-1 do
-                string oc " [Nonempty a"; int oc i; char oc ']'
-              done
-            in
-            params oc; string oc " : Type\n";
-            string oc "@[instance]\naxiom ne_"; ident oc p_sym_nam;
-            params oc; string oc " : Nonempty ("; ident oc p_sym_nam;
-            for i=0 to n-1 do string oc " a"; int oc i done; char oc ')'
-        else default();
-        newline oc
+        string oc "axiom "; ident oc p_sym_nam; string oc " : ";
+        if p_sym_arg' <> [] then begin
+          string oc "∀"; params_list oc p_sym_arg'; string oc ", "
+        end;
+        term oc t; newline oc
     end
   | _ -> wrn WLean pos "Command not translated."
   end
