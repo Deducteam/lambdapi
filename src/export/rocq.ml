@@ -209,27 +209,15 @@ and typopt ctx oc t : unit = Option.iter (prefix " : " (term ctx) oc) t
 
 (** Translation of commands. *)
 
-let check_name pos s =
-  if not (StrMap.mem s !rmap) && not (is_valid s) then
-    fatal pos "invalid Rocq identifier: %s" s
-
-let check_ident id = check_name id.pos id.elt
-
-let check_path p = List.iter (check_name p.pos) p.elt
-
-let pqid_of_pid {elt; pos} = {elt=([],elt); pos}
-
-let add_modifier oc name (md : p_modifier) =
-  let prefix = match md.elt with
-  | P_opaque -> Some "Opaque "
-  | P_typeclass -> Some "Existing Class "
-  | P_instance -> Some "Existing Instance "
-  | _ -> None
-  in
-  let with_prefix prefix =
-    string oc prefix; raw_qident oc name; string oc ".\n"
-  in
-  Option.iter with_prefix prefix
+let add_modifier oc qid (md: p_modifier) =
+  match md.elt with
+  | P_opaque ->
+    string oc "Opaque "; raw_qident oc qid; string oc ".\n"
+  | P_typeclass ->
+    string oc "Existing Class "; raw_qident oc qid; string oc ".\n"
+  | P_instance ->
+    string oc "Existing Instance "; raw_qident oc qid; string oc ".\n"
+  | _ -> ()
 
 let get_instance l prefix =
   let res = List.filter (fun {elt;_} -> elt <> P_instance) l in
@@ -245,7 +233,6 @@ let command oc {elt; pos} =
   | P_open(_,false,ps) ->
     string oc "Export "; list p_path " " oc ps; string oc ".\n"
   | P_require (b,ps) ->
-    List.iter check_path ps;
     string oc "Require ";
     begin match b with
     | None -> ()
@@ -254,7 +241,6 @@ let command oc {elt; pos} =
     end;
     list p_path " " oc ps; string oc ".\n"
   | P_require_as (p,i) ->
-    check_path p; check_ident i;
     Stt.alias := StrMap.add i.elt p.elt !Stt.alias;
     string oc "Module "; ident oc i; string oc " := "; p_path oc p;
     string oc ".\n"
@@ -262,7 +248,6 @@ let command oc {elt; pos} =
     { p_sym_mod; p_sym_kw=_; p_sym_nam; p_sym_arg; p_sym_typ;
       p_sym_trm; p_sym_prf=_; p_sym_def } ->
     if is_mapped p_sym_nam.elt then () else begin
-      check_ident p_sym_nam;
       let p_sym_arg = add_class_param p_sym_arg in
       let modifiers =
         match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
@@ -308,7 +293,8 @@ let command oc {elt; pos} =
           term ctx oc t; string oc suffix;
           res
       in
-      List.iter (add_modifier oc (pqid_of_pid p_sym_nam)) modifiers
+      let qid = {p_sym_nam with elt=([],p_sym_nam.elt)} in
+      List.iter (add_modifier oc qid) modifiers
     end
   | P_cmd_opaque qid -> add_modifier oc qid {elt=P_opaque;pos}
   | P_cmd_typeclass qid -> add_modifier oc qid {elt=P_typeclass;pos}
