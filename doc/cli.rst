@@ -21,7 +21,8 @@ The available commands are:
 * ``lsp``: run the Lambdapi LSP server.
 * ``parse``: parse the input files.
 * ``search``: run a search query against the index.
-* ``undefined``: print on stdout the symbols having no rule and no definition.
+* ``undefined``: print on stdout the symbols having no rule and no
+  definition, except inductive types and their constructors.
 * ``uninstall``: uninstall the specified package.
 * ``version``: give the current version of Lambdapi.
 * ``websearch``: start a webserver to search the library.
