@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - New option `--parametrized` to add an extra argument to all non-mapped symbols for STT export and `--class-var` to name the argument
 - Go-to-definition of require/open modules. Jump to the start of that module's file.
 - Go-to-definition of in-scope symbols in code past a parse error.
-- Command `undefined` to print the symbols of a file that have no definition or no rule.
+- Command `undefined` to print the symbols of a file that have no definition or no rule, except inductive types and their constructors.
 - Documentation of the [Zed](https://zed.dev) extension for Lambdapi (`doc/zed.rst`).
 - Support for typeclasses using [Elpi](https://github.com/LPCIC/elpi/)
   * Added syntax: two new symbol modifiers `typeclass` and `instance` and individual commands `typeclass/instance qid` to declare a previously defined symbol as a typeclass or instance.
