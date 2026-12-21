@@ -178,6 +178,8 @@ let sym_decl_only : sym pp = fun ppf s ->
      | Const -> "")
     ident s.sym_name sym_type s
 
+let def : term pp = fun ppf t -> Stdlib.(var_cnt := -1); term true ppf t
+
 let sym_decl : sym pp = fun ppf s ->
   match !(s.sym_def) with
   | None -> sym_decl_only ppf s
@@ -185,11 +187,11 @@ let sym_decl : sym pp = fun ppf s ->
       (* in case of an AC, injective or protected symbol, we need to give the
          definition in a rule after the declaration *)
       if is_modulo s || s.sym_prop = Injec || s.sym_expo = Protec then
-        out ppf "%a[] %s --> %a.@." sym_decl_only s s.sym_name (term true) d
+        out ppf "%a[] %s --> %a.@." sym_decl_only s s.sym_name def d
       else
         out ppf "%s%a : %a := %a.@."
           (if !(s.sym_opaq) then "thm " else "def ")
-          ident s.sym_name (term true) !(s.sym_type) (term true) d
+          ident s.sym_name (term true) !(s.sym_type) def d
 
 let rule_decl : (Path.t * string * rule) pp = fun ppf (p, n, r) ->
   let rec var ppf i =
