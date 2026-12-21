@@ -269,7 +269,7 @@ let command oc {elt; pos} =
         string oc "nonrec theorem "; ident oc p_sym_nam;
         top_params_list oc p_sym_arg';
         string oc " : "; term oc a;
-        string oc " := by apply "; term oc t; newline oc
+        string oc " := by exact "; term oc t; newline oc
       | true, Some t, _, _ ->
         if List.exists is_opaq p_sym_mod then string oc "opaque "
         else string oc "@[reducible]\nnoncomputable def ";
