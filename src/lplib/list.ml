@@ -326,6 +326,12 @@ let pos : ('a -> bool) -> 'a list -> int = fun f ->
     | x::xs -> if f x then k else pos (k+1) xs
   in pos 0
 
+(** [rev_append2 [x1;..;xm] [y1;..;yn] l] raises [Invalid_arg] if [m<>n], and
+    [(xn,yn)::..::(x1,y1)::l] otherwise. *)
+let rev_append2 =
+  let combine acc xi yi = (xi,yi)::acc in
+  fun xs ys l -> fold_left2 combine l xs ys
+
 (** [move_nth n l] moves the nth element of l (counting from 0) to its front,
     or raises [Invalid_argument]. *)
 let move_nth (n:int) (l:'a list): 'a list =
