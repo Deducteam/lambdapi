@@ -45,10 +45,11 @@ let add_name s idmap = let r,i = root_and_index s in StrMap.add r i idmap
 
 (** Assume that [root_and_index p = (r,i)]. If [i<0] then [get_safe_prefix p
     idmap] returns [p,StrMap.add p (-1) idmap] and, for all non-negative
-    integer [k], [StrSet.mem (p^string_of_int k) (strings
-    idmap')=false]. Otherwise, [get_safe_prefix p idmap] returns
-    [r^string_of_int k,StrMap.add r k idmap], where [k] is greater than or
-    equal to [i] and 1 + the index of [r] in [idmap]. *)
+    integer [k],
+    [StrSet.mem(p^Z.of_string(k))(strings(idmap'))=false]. Otherwise,
+    [get_safe_prefix p idmap] returns [r^Z.to_string(k),StrMap.add r k idmap],
+    where [k] is greater than or equal to [i] and 1 + the index of [r] in
+    [idmap]. *)
 let get_safe_prefix (s:string) (idmap: idmap): string * idmap =
   let r,i = root_and_index s in
   match StrMap.find_opt r idmap with
@@ -58,6 +59,7 @@ let get_safe_prefix (s:string) (idmap: idmap): string * idmap =
 
 (* unit tests *)
 let _ =
+  (* idmap = ["x",1;"x0",0] *)
   let idmap = StrMap.(add "x" Z.one (add "x0" Z.zero empty)) in
   let test s1 s2 = assert (fst (get_safe_prefix s1 idmap) = s2) in
   test "y" "y";
