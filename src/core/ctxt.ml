@@ -76,7 +76,7 @@ let to_map : ctxt -> term VarMap.t =
   in List.fold_left add_def VarMap.empty
 
 (** [names c] returns the set of names in [c]. *)
-let names : ctxt -> int StrMap.t =
+let names : ctxt -> idmap =
   let add_decl idmap (v,_,_) = add_name (base_name v) idmap in
   List.fold_left add_decl StrMap.empty
 

@@ -1,9 +1,9 @@
 (** Goal. *)
 
-open Lplib open Base open Extra
+open Lplib open Base
 open Timed
 open Core open Term open Print
-open Common
+open Common open Name
 
 type goal_typ =
   { goal_meta : meta  (** Goal metavariable. *)
@@ -20,7 +20,7 @@ let is_unif : goal -> bool = function Typ _ -> false | Unif _ -> true
 let get_constr : goal -> constr =
   function Unif c -> c | Typ _ -> invalid_arg (__FILE__ ^ "get_constr")
 
-let get_names : goal -> int StrMap.t = function
+let get_names : goal -> idmap = function
   | Unif(c,_,_) -> Ctxt.names c
   | Typ gt -> Env.names gt.goal_hyps
 
@@ -94,7 +94,7 @@ let env_elt idmap ppf (s,(_,ty,def)) =
 
 (** [hyps ppf g] prints on [ppf] the beta-normal forms of the hypotheses of
     the goal [g]. *)
-let hyps : int StrMap.t -> goal pp =
+let hyps : idmap -> goal pp =
   let hyps elt ppf l =
     if l <> [] then
       out ppf "%a---------------------------------------------\
@@ -108,7 +108,7 @@ let hyps : int StrMap.t -> goal pp =
 
 (** [concl ppf g] prints on [ppf] the beta-normal form of the conclusion of
     the goal [g]. *)
-let concl : int StrMap.t -> goal pp = fun idmap ppf g ->
+let concl : idmap -> goal pp = fun idmap ppf g ->
   let term ppf t = term_in idmap ppf (Logger.no_logging Eval.snf_beta t) in
   match g with
   | Typ gt -> out ppf "?%d: %a" gt.goal_meta.meta_key term gt.goal_type

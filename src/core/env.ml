@@ -146,7 +146,7 @@ let of_prod_using : ctxt -> var array -> term -> env * term = fun c xs t ->
   in build_env 0 [] t
 
 (** [names env] returns the set of names in [env]. *)
-let names : env -> int StrMap.t =
+let names : env -> idmap =
   let add_decl idmap (s,_) = add_name s idmap in
   List.fold_left add_decl StrMap.empty
 

@@ -1,7 +1,7 @@
 (** Handling of tactics. *)
 
 open Lplib open Extra
-open Common open Error open Pos
+open Common open Error open Pos open Name
 open Parsing open Syntax
 open Core open Term open Print
 open Proof
@@ -269,7 +269,7 @@ let get_config (ss:Sig_state.t) (pos:Pos.popt) : config =
   t
 
 (** [p_term pos t] converts the term [t] into a p_term at position [pos]. *)
-let p_term (ss:Sig_state.t) (pos:popt): int StrMap.t -> term -> p_term =
+let p_term (ss:Sig_state.t) (pos:popt): idmap -> term -> p_term =
   let rec term idmap (t:term) :p_term = Pos.make pos (term_aux idmap t)
   and params idmap x a =
     [Some(Pos.make pos (base_name x))],Some(term idmap a),false
