@@ -1,5 +1,8 @@
-require open tests.OK.Prop tests.OK.Set tests.OK.ORing tests.OK.ZasORing
-             tests.OK.QasORing tests.OK.RealasORing;
+// tests.OK.List first: it opens tests.OK.Nat, whose operators on ℕ would
+// otherwise hide those of tests.OK.ORing
+require open tests.OK.List;
+require open tests.OK.Prop tests.OK.Set tests.OK.ORing tests.OK.RingZ
+             tests.OK.RingQ tests.OK.RingR;
 require tests.OK.Z as Int;
 require tests.OK.Q as Q;
 require tests.OK.Real as Re;
@@ -11,14 +14,15 @@ require open tests.OK.oring_norm;
 symbol thm_refine (x y : Int.ℤ) : π (((2 * x + 3 * y) - y) - x - 2 * y - 1 * x ≤ 1) ≔
 begin
   assume x y;
+// the oring tactic builds the next refine call
   refine lia_le
-         (econs x (econs y enil))
-         (AbsSub (AbsSub (AbsSub (AbsSub (AbsAdd (AbsMul (AbsCst 2) (AbsVar 0))
-                                                         (AbsMul (AbsCst 3) (AbsVar 1)))
-                                                 (AbsVar 1))
-                                         (AbsVar 0))
-                                 (AbsMul (AbsCst 2) (AbsVar 1)))
-                         (AbsMul (AbsCst 1) (AbsVar 0)))
+         (x ⸬ y ⸬ □)
+         (AbsSub (AbsSub (AbsSub (AbsSub (AbsAdd (AbsMul (AbsCst 2) (AbsVar _0))
+                                                         (AbsMul (AbsCst 3) (AbsVar (_0 +1))))
+                                                 (AbsVar (_0 +1)))
+                                         (AbsVar _0))
+                                 (AbsMul (AbsCst 2) (AbsVar (_0 +1))))
+                         (AbsMul (AbsCst 1) (AbsVar _0)))
          (AbsCst 1)
          ⊤ᵢ
 end;

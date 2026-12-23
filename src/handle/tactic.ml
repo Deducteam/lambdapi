@@ -729,10 +729,8 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
       end
   | P_tac_induction -> tac_induction pos ss ps gt gs
   | P_tac_oring ->
-      let as_int k = Scope.scope_term false ss env
-                       (Pos.make None (P_NLit([], string_of_int k))) in
-      let _ = Simpl.lia_init ss pos in
-      let g' = Simpl.abst_prop as_int gt.goal_type in
+      let _ = Ring.lia_init ss pos in
+      let g' = Ring.abst_prop Ring.var_index gt.goal_type in
       let _idmap = Env.names gt.goal_hyps in
       tac_refine pos ss ps gt gs (new_problem()) g'
   | P_tac_refine pt -> tac_refine pos ss ps gt gs (new_problem()) (scope pt)

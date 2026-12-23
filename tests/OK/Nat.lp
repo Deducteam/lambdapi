@@ -2250,3 +2250,26 @@ begin
       assume m' h'; refine rec m' (@leq_trans (m' +1) m (k +1) h' h) } };
   refine aux n n (≤_refl n)
 end;
+
+// 
+require open tests.OK.Comp;
+
+symbol compare : ℕ → ℕ → Comp;
+rule compare _0 _0 ↪ Eq
+with compare _0 (_ +1) ↪ Lt
+with compare (_ +1) _0 ↪ Gt
+with compare ($i +1) ($j +1) ↪ compare $i $j;
+
+opaque symbol compare_Eq (i j : ℕ) : π (compare i j = Eq) → π (i = j) ≔
+begin
+  induction
+  // _0
+  { induction
+    { assume h; reflexivity }
+    { assume j ihj h; apply ⊥ₑ (Lt≠Eq h) } }
+  // i +1
+  { assume i ih;
+    induction
+    { assume h; apply ⊥ₑ (Gt≠Eq h) }
+    { assume j ihj h; rewrite ih j h; reflexivity } }
+end;

@@ -1303,3 +1303,14 @@ begin
      { assume b h1 h2; refine ⊥ₑ h2 } }
   { assume a y h1 h2; refine ⊥ₑ h1 }
 end;
+
+opaque symbol *_swap a b c d : π ((a * b) * (c * d) = (a * c) * (b * d)) ≔
+begin
+  assume a b c d;
+  rewrite *_assoc a b (c * d);
+  rewrite left *_assoc b c d;
+  rewrite *_com b c;
+  rewrite *_assoc c b d;
+  rewrite left *_assoc a c (b * d);
+  reflexivity
+end;

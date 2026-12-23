@@ -1,6 +1,6 @@
 require open tests.OK.Prop tests.OK.Set tests.OK.Bool tests.OK.FOL
              tests.OK.Eq;
-require tests.OK.Z as Int;
+require tests.OK.Z as Z;
 
 /* Ordered commutative rings.
 
@@ -51,7 +51,7 @@ require tests.OK.Z as Int;
     (lt : τ R → τ R → Prop)
     (_0 : τ R)
     (_1 : τ R)
-    (ofZ : Int.ℤ → τ R)
+    (ofZ : Z.ℤ → τ R)
     (add_com : π (`∀ x: τ R, `∀ y: τ R, add x y = add y x))
     (add_assoc : π (`∀ x: τ R, `∀ y: τ R, `∀ z: τ R,
                       add (add x y) z = add x (add y z)))
@@ -71,12 +71,12 @@ require tests.OK.Z as Int;
                    lt x y ⇒ lt (add x z) (add y z)))
     (ofZ_0 : π (ofZ 0 = _0))
     (ofZ_1 : π (ofZ 1 = _1))
-    (ofZ_add : π (`∀ a: τ Int.int, `∀ b: τ Int.int,
-                    ofZ (Int.+ a b) = add (ofZ a) (ofZ b)))
-    (ofZ_mul : π (`∀ a: τ Int.int, `∀ b: τ Int.int,
-                    ofZ (Int.* a b) = mul (ofZ a) (ofZ b)))
-    (ofZ_le : π (`∀ k: τ Int.int, Int.≤ 0 k ⇒ le _0 (ofZ k)))
-    (ofZ_lt : π (`∀ k: τ Int.int, Int.< 0 k ⇒ lt _0 (ofZ k))):
+    (ofZ_add : π (`∀ a: τ Z.int, `∀ b: τ Z.int,
+                    ofZ (Z.+ a b) = add (ofZ a) (ofZ b)))
+    (ofZ_mul : π (`∀ a: τ Z.int, `∀ b: τ Z.int,
+                    ofZ (Z.* a b) = mul (ofZ a) (ofZ b)))
+    (ofZ_le : π (`∀ k: τ Z.int, Z.≤ 0 k ⇒ le _0 (ofZ k)))
+    (ofZ_lt : π (`∀ k: τ Z.int, Z.< 0 k ⇒ lt _0 (ofZ k))):
     ORing R;
 
 typeclass ORing;
@@ -114,7 +114,7 @@ rule @zero _ (@mk_ORing _ _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 symbol one [R : Set] [r : ORing R] : τ R;
 rule @one _ (@mk_ORing _ _ _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
 
-symbol ofZ [R : Set] [r : ORing R] : Int.ℤ → τ R;
+symbol ofZ [R : Set] [r : ORing R] : Z.ℤ → τ R;
 rule @ofZ _ (@mk_ORing _ _ _ _ _ _ _ _ _ $p _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) ↪ $p;
 
 symbol ≥ [R : Set] [r : ORing R] (x y : τ R) ≔ y ≤ x;
@@ -182,19 +182,19 @@ symbol ofZ_1 [R : Set] [r : ORing R] : π (ofZ 1 = one);
 rule @ofZ_1 _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _ _)
   ↪ $h;
 
-symbol ofZ_add [R : Set] [r : ORing R] (a b : Int.ℤ) : π (ofZ (Int.+ a b) = ofZ a + ofZ b);
+symbol ofZ_add [R : Set] [r : ORing R] (a b : Z.ℤ) : π (ofZ (Z.+ a b) = ofZ a + ofZ b);
 rule @ofZ_add _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _ _) $a $b
   ↪ $h $a $b;
 
-symbol ofZ_mul [R : Set] [r : ORing R] (a b : Int.ℤ) : π (ofZ (Int.* a b) = ofZ a * ofZ b);
+symbol ofZ_mul [R : Set] [r : ORing R] (a b : Z.ℤ) : π (ofZ (Z.* a b) = ofZ a * ofZ b);
 rule @ofZ_mul _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _ _) $a $b
   ↪ $h $a $b;
 
-symbol ofZ_≤ [R : Set] [r : ORing R] (k : Int.ℤ) : π (Int.≤ 0 k ⇒ zero ≤ ofZ k);
+symbol ofZ_≤ [R : Set] [r : ORing R] (k : Z.ℤ) : π (Z.≤ 0 k ⇒ zero ≤ ofZ k);
 rule @ofZ_≤ _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h _) $k
   ↪ $h $k;
 
-symbol ofZ_< [R : Set] [r : ORing R] (k : Int.ℤ) : π (Int.< 0 k ⇒ zero < ofZ k);
+symbol ofZ_< [R : Set] [r : ORing R] (k : Z.ℤ) : π (Z.< 0 k ⇒ zero < ofZ k);
 rule @ofZ_< _ (@mk_ORing _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ $h) $k
   ↪ $h $k;
 
@@ -330,10 +330,27 @@ end;
 
 // The embedding of the integers
 
-opaque symbol ofZ_opp [R : Set] [r : ORing R] (a : Int.ℤ) :
-  π (ofZ (Int.— a) = — ofZ a) ≔
+opaque symbol ofZ_opp [R : Set] [r : ORing R] (a : Z.ℤ) :
+  π (ofZ (Z.— a) = — ofZ a) ≔
 begin
   assume R r a;
-  refine opp_unique (ofZ a) (ofZ (Int.— a)) _;
-  rewrite left ofZ_add a (Int.— a); rewrite Int.-_same a; apply @ofZ_0 R r
+  refine opp_unique (ofZ a) (ofZ (Z.— a)) _;
+  rewrite left ofZ_add a (Z.— a); rewrite Z.-_same a; apply @ofZ_0 R r
+end;
+
+// Two more lemmas on the product
+
+opaque symbol *_left_comm [R : Set] [r : ORing R] (a b c : τ R) :
+  π (a * (b * c) = b * (a * c)) ≔
+begin
+  assume R r a b c; rewrite left *_assoc a b c; rewrite *_com a b;
+  apply *_assoc b a c
+end;
+
+opaque symbol mul4 [R : Set] [r : ORing R] (a b c d : τ R) :
+  π ((a * b) * (c * d) = (a * c) * (b * d)) ≔
+begin
+  assume R r a b c d;
+  rewrite *_assoc a b (c * d); rewrite *_assoc a c (b * d);
+  rewrite *_left_comm b c d; reflexivity
 end;
