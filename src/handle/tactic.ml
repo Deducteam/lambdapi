@@ -89,7 +89,7 @@ let tac_solve : popt -> Sig_state.t -> proof_state -> proof_state =
     | Typ gt -> MetaSet.add gt.goal_meta ms
   in
   p := {!p with metas = List.fold_left add_meta MetaSet.empty gs_typ
-              ; to_solve = List.rev_map get_constr gs_unif};
+              ; to_solve = List.rev_map constr gs_unif};
   if not (Elpi_handle.solve_with_tc [] ss pos p) then
     fatal pos "Unification goals are unsatisfiable.";
   (* compute the new list of goals by preserving the order of initial goals
@@ -381,7 +381,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
      result into a p_tactic. *)
   and p_tactic (ps:proof_state) (g:goal) (env:Env.t) (pos:Pos.popt)
     : term -> proof_state * p_tactic =
-    let idmap = get_names g
+    let idmap = hyp_names g
     and ctx = Env.to_ctxt env in
     let p_term = p_term ss pos idmap in
     let mk = Pos.make pos in
@@ -688,7 +688,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
         tac_refine pos ss ps gt gs p u
       end
   | P_tac_assumption ->
-    let idmap = get_names g in
+    let idmap = hyp_names g in
     let f (_,(v,_,_)) =
       let v = p_term ss pos idmap (mk_Vari v) in
       progress ps (Pos.make pos (P_tac_apply v))

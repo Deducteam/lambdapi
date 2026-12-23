@@ -17,10 +17,10 @@ type goal = (goal_typ, constr) t
 let is_typ : goal -> bool = function Typ _ -> true  | Unif _ -> false
 let is_unif : goal -> bool = function Typ _ -> false | Unif _ -> true
 
-let get_constr : goal -> constr =
-  function Unif c -> c | Typ _ -> invalid_arg (__FILE__ ^ "get_constr")
+let constr : goal -> constr =
+  function Unif c -> c | Typ _ -> invalid_arg (__FILE__ ^ "constr")
 
-let get_names : goal -> idmap = function
+let hyp_names : goal -> idmap = function
   | Unif(c,_,_) -> Ctxt.names c
   | Typ gt -> Env.names gt.goal_hyps
 
@@ -116,11 +116,11 @@ let concl : idmap -> goal pp = fun idmap ppf g ->
 
 (** [pp ppf g] prints on [ppf] the beta-normal form of the goal [g] with its
     hypotheses. *)
-let pp ppf g = let idmap = get_names g in hyps idmap ppf g; concl idmap ppf g
+let pp ppf g = let idmap = hyp_names g in hyps idmap ppf g; concl idmap ppf g
 
 (** [pp_no_hyp ppf g] prints on [ppf] the beta-normal form of the conclusion
     of the goal [g] without its hypotheses. *)
-let pp_no_hyp ppf g = concl (get_names g) ppf g
+let pp_no_hyp ppf g = concl (hyp_names g) ppf g
 
 (** [to_info g] converts the goal [g] into an [info] data structure.*)
 let to_info : goal -> info =
@@ -134,7 +134,7 @@ let to_info : goal -> info =
     res
   in
   fun g ->
-  let idmap = get_names g in
+  let idmap = hyp_names g in
   let term = term_in idmap in
   match g with
   | Typ gt ->

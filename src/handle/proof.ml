@@ -22,7 +22,7 @@ let goals : proof_state pp = fun ppf ps ->
   match ps.proof_goals with
   | [] -> out ppf "No goal."
   | g::gs ->
-      let idmap = Goal.get_names g in
+      let idmap = Goal.hyp_names g in
       out ppf "%a0. %a" (Goal.hyps idmap) g (Goal.concl idmap) g;
       let goal ppf i g = out ppf "\n%d. %a" (i+1) Goal.pp_no_hyp g in
       List.iteri (goal ppf) gs
