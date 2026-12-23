@@ -3,7 +3,8 @@ open Common
 open Lplib
 
 let dummy_symb =
-  create_sym [] Privat Const Eager false (Pos.none "ring_dummy_symb") None mk_Kind []
+  create_sym [] Privat Const Eager false (Pos.none "ring_dummy_symb")
+    None mk_Kind []
 
 let dummy_trm = mk_Symb dummy_symb
 
@@ -228,7 +229,7 @@ let get_env () =
   try
     let env = ref (add_args ring_builtins.trm_empty (carrier ())) in
     for i = !vnum - 1 downto 0 do
-      env := add_args ring_builtins.trm_cons 
+      env := add_args ring_builtins.trm_cons
                (carrier () @ [Hashtbl.find rmap i; !env])
     done;
     !env
