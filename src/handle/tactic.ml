@@ -1,7 +1,7 @@
 (** Handling of tactics. *)
 
 open Lplib open Extra
-open Common open Error open Pos
+open Common open Error open Pos open Name
 open Parsing open Syntax
 open Core open Term open Print
 open Proof
@@ -89,7 +89,7 @@ let tac_solve : popt -> Sig_state.t -> proof_state -> proof_state =
     | Typ gt -> MetaSet.add gt.goal_meta ms
   in
   p := {!p with metas = List.fold_left add_meta MetaSet.empty gs_typ
-              ; to_solve = List.rev_map get_constr gs_unif};
+              ; to_solve = List.rev_map constr gs_unif};
   if not (Elpi_handle.solve_with_tc [] ss pos p) then
     fatal pos "Unification goals are unsatisfiable.";
   (* compute the new list of goals by preserving the order of initial goals
@@ -269,7 +269,7 @@ let get_config (ss:Sig_state.t) (pos:Pos.popt) : config =
   t
 
 (** [p_term pos t] converts the term [t] into a p_term at position [pos]. *)
-let p_term (ss:Sig_state.t) (pos:popt): int StrMap.t -> term -> p_term =
+let p_term (ss:Sig_state.t) (pos:popt): idmap -> term -> p_term =
   let rec term idmap (t:term) :p_term = Pos.make pos (term_aux idmap t)
   and params idmap x a =
     [Some(Pos.make pos (base_name x))],Some(term idmap a),false
@@ -381,7 +381,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
      result into a p_tactic. *)
   and p_tactic (ps:proof_state) (g:goal) (env:Env.t) (pos:Pos.popt)
     : term -> proof_state * p_tactic =
-    let idmap = get_names g
+    let idmap = hyp_names g
     and ctx = Env.to_ctxt env in
     let p_term = p_term ss pos idmap in
     let mk = Pos.make pos in
@@ -688,7 +688,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
         tac_refine pos ss ps gt gs p u
       end
   | P_tac_assumption ->
-    let idmap = get_names g in
+    let idmap = hyp_names g in
     let f (_,(v,_,_)) =
       let v = p_term ss pos idmap (mk_Vari v) in
       progress ps (Pos.make pos (P_tac_apply v))

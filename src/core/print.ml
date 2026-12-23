@@ -76,12 +76,11 @@ printing functions
     s (D.strmap D.int) idmap s' (D.strmap D.int) idmap';
   s',idmap'*)
 
-let safe_unbind_no_check (idmap:int StrMap.t) (b:binder)
-    : (var * term) * int StrMap.t =
+let safe_unbind_no_check (idmap:idmap) (b:binder): (var * term) * idmap =
   let name, idmap = get_safe_prefix (binder_name b) idmap in
   unbind ~name b, idmap
 
-let safe_unbind (idmap:int StrMap.t) (b:binder): (var * term) * int StrMap.t =
+let safe_unbind (idmap:idmap) (b:binder): (var * term) * idmap =
   if binder_occur b then safe_unbind_no_check idmap b else unbind b, idmap
 
 let assoc : Pratter.associativity pp = fun ppf assoc ->
@@ -421,7 +420,7 @@ let term = term_in StrMap.empty
 
 let env = env StrMap.empty
 
-let rec prod_in : int StrMap.t -> (term * bool list) pp =
+let rec prod_in : idmap -> (term * bool list) pp =
   let decl idmap ppf (x,t) = out ppf "%a%a" var x (typ_in idmap) t in
   let decl i idmap ppf d =
     if i then out ppf "[%a]" (decl idmap) d else decl idmap ppf d in

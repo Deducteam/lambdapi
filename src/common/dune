@@ -2,5 +2,6 @@
  (name common)
  (public_name lambdapi.common)
  (modules :standard)
- (libraries camlp-streams str timed lambdapi.lplib lambdapi.resources unix)
+ (libraries camlp-streams str timed lambdapi.lplib lambdapi.resources unix
+   zarith)
  (flags -w +3))
