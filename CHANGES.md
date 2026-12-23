@@ -5,6 +5,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Removed
+- Option `--tvs` and Nonempty arguments in Lean export.
+
 ### Changed
 - The output formats `raw_coq` and `stt_coq` have been renamed into `raw_rocq` and `stt_rocq` respectively.
 
