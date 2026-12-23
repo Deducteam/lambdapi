@@ -6,7 +6,7 @@ open Debug
 type idmap = Z.t StrMap.t
 
 (** If [s] ends with some digits, then [root_and_index s = (root,i)] such that
-    [i] is the biggest integer such that [s=root^string_of_int(i)]. Otherwise,
+    [i] is the biggest integer such that [s=root^Z.to_string(i)]. Otherwise,
     [root_and_index s = (s,-1)].*)
 let root_and_index =
   let re = Str.regexp "[^0-9][0-9]+$" in
