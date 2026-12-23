@@ -41,7 +41,12 @@ let _ =
   StrMap.fold (fun p i set -> if i < 0 then p else p^string_of_int i)
     idmap StrSet.empty*)
 
-let add_name s idmap = let r,i = root_and_index s in StrMap.add r i idmap
+let add_name s idmap =
+  let r,i = root_and_index s in
+  let f = function
+    | None -> Some i
+    | Some j -> Some (Z.max i j)
+  in StrMap.update r f idmap
 
 (** Assume that [root_and_index p = (r,i)]. If [i<0] then [get_safe_prefix p
     idmap] returns [p,StrMap.add p (-1) idmap] and, for all non-negative
@@ -66,4 +71,7 @@ let _ =
   test "x" "x2";
   test "x0" "x2";
   test "x00" "x01";
-  test "xy" "xy"
+  test "xy" "xy";
+  let idmap = add_name "x0" (add_name "x1" StrMap.empty) in
+  let test s1 s2 = assert (fst (get_safe_prefix s1 idmap) = s2) in
+  test "x" "x2"
