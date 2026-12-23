@@ -73,3 +73,17 @@ let _ =
   let f s = remove_quotes (add_quotes s) = s in
   assert (f "");
   assert (f "ab")
+
+(** [split_first c s] returns [Some(s1,s2)] such that [s=s1^c^s2] and [c] does
+    not occur in [s1], and [None] otherwise. *)
+let split_first c s =
+  let n = S.length s in
+  let i = ref 0 in
+  while !i < n && S.get s !i != c do incr i done;
+  let i = !i in
+  if i = n then None
+  else Some (S.sub s 0 i, S.sub s (i + 1) (n - i - 1))
+
+let _ = assert (split_first ':' "ab:cd" = Some("ab","cd"))
+let _ = assert (split_first ':' ":cd" = Some("","cd"))
+let _ = assert (split_first ':' "ab:" = Some("ab",""))

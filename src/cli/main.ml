@@ -15,24 +15,8 @@ let float_of_string s =
   | Some k when k >= 0. -> k
   | _ -> Common.Error.fatal_no_pos "Invalid float number: %s" s
 
-(*FIXME: move to lplib/string.ml *)
-(** [split_first c s] returns [Some(s1,s2)] such that [s=s1^c^s2] and [c] does
-    not occur in [s1], and [None] otherwise. *)
-let split_first c s =
-  let module S = Stdlib.String in
-  let n = S.length s in
-  let i = ref 0 in
-  while !i < n && s.[!i] != c do incr i done;
-  let i = !i in
-  if i = n then None
-  else Some (S.sub s 0 i, S.sub s (i + 1) (n - i - 1))
-
-let _ = assert (split_first ':' "ab:cd" = Some("ab","cd"))
-let _ = assert (split_first ':' ":cd" = Some("","cd"))
-let _ = assert (split_first ':' "ab:" = Some("ab",""))
-
 let parse_map_dir s =
-  match split_first ':' s with
+  match Lplib.String.split_first ':' s with
   | Some(s,dir) ->
     Common.Library.add_mapping (Parsing.Parser.path_of_string s, dir)
   | None -> Common.Error.fatal_no_pos "Wrong argument: %s." s
