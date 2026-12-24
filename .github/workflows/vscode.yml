@@ -3,12 +3,14 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - '.github/workflows/vscode.yml'
+      - 'Makefile'
       - 'editors/vscode/Makefile'
       - 'editors/vscode/src/*.ts'
       - 'editors/vscode/**.json'
   push:
     paths:
       - '.github/workflows/vscode.yml'
+      - 'Makefile'
       - 'editors/vscode/Makefile'
       - 'editors/vscode/src/*.ts'
       - 'editors/vscode/**.json'
