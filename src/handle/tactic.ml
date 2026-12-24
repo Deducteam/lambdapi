@@ -277,6 +277,9 @@ let p_term (pos:popt): idmap -> term -> p_term =
     match unfold t with
     | Type -> P_Type
     | Symb s ->
+      (* translate symbols to qualified identifiers to distinguish them from
+         introduced variables (e.g. by assume) with the same name when
+         scoped *)
       let expl = s.sym_impl <> [] in
       let t = P_Iden(Pos.make pos (s.sym_path,s.sym_name),expl) in
       if !(s.sym_nota) = NoNotation then t else P_Wrap (Pos.make pos t)
