@@ -43,7 +43,7 @@ exclude rule_order 813 1033
 # "as"
 exclude 729
 # "notation"
-exclude xor Set quant quant2 Prop prefix parametricCoercions opaque nat_id1 nat_id2 michael max-suc-alg lpparse 861 infix infer indrec implicitArgs3 implicitArgs4 group cr_qu cp0 cp1 cp2 cp3 coercions plus_ac 693 693_assume 679 665 655 655b 649_fo_27 595_and_elim 584_c_slow 579_or_elim_long 579_long_no_duplicate 359 328 245 245b 244 1026 991 706 1101 1190b 1190c 1120 1247 decimal
+exclude xor Set quant quant2 Prop prefix parametricCoercions opaque nat_id1 nat_id2 michael max-suc-alg lpparse 861 infix infer indrec implicitArgs3 implicitArgs4 group cr_qu cp0 cp1 cp2 cp3 coercions plus_ac 693 693_assume 679 665 655 655b 649_fo_27 595_and_elim 584_c_slow 579_or_elim_long 579_long_no_duplicate 359 328 245 245b 244 1026 991 706 1101 1190b 1190c 1120 1247 decimal Q
 # "quantifier"
 exclude 683 650 573 565 430
 # nested module name
@@ -51,9 +51,9 @@ exclude require_nondkmident
 # module alias
 exclude alias
 # proofs
-exclude why3 tutorial try tautologies rewrite0 rewrite1 rewrite2 rewrite3 rewrite_as_context rewrite_no_capture rewrite_under_binder_no_capture rewrite_under_binders remove natproofs have generalize foo comment_in_qid apply admit change assumption focus assume first_hyp all_hyps with_goal 1435_part2 1435
+exclude why3 tutorial try tautologies rewrite0 rewrite1 rewrite2 rewrite3 rewrite_as_context rewrite_no_capture rewrite_under_binder_no_capture rewrite_under_binders remove natproofs have generalize foo comment_in_qid apply admit change assumption focus assume first_hyp all_hyps oring_norm Q ORing Real RingQ RingR oring_test with_goal 1435_part2 1435
 # "open"
-exclude triangular power-fact postfix perf_rw_engine perf_rw_fib-nonRightLin perf_rw_nl not-eager nonLeftLinear2 natural Nat lpparse2 logic List FOL Eq doc Bool arity_var arity_diff 922 262_pair_ex_2 215 1141 Tactic 1374 Option String HOL Impred PropExt Classic Comp Pos Z 1217 1151 B1 B2 C1 C2 C3 Epsilon 1313 FunExt Prod Conj Disj ExtraRules Univ 1493 Quotient Coprod NaryFun QuotientExample Subset 1620 long_int 1515
+exclude triangular power-fact postfix perf_rw_engine perf_rw_fib-nonRightLin perf_rw_nl not-eager nonLeftLinear2 natural Nat lpparse2 logic List FOL Eq doc Bool arity_var arity_diff 922 262_pair_ex_2 215 1141 Tactic 1374 Option String HOL Impred PropExt Classic Comp Pos Z Q 1217 1151 B1 B2 C1 C2 C3 Epsilon 1313 FunExt Prod Conj Disj ExtraRules Univ 1493 Quotient Coprod NaryFun QuotientExample Subset 1620 long_int 1515
 # "inductive"
 exclude strictly_positive_1 strictly_positive_2 inductive 989 904 830 341 1392 1407
 # underscore in query

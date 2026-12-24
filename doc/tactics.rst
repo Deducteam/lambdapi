@@ -86,6 +86,13 @@ If the focused goal is of the form ``Π x:I …, …`` with ``I`` an
 inductive type, then ``induction`` refines it by applying the
 induction principle of ``I``.
 
+.. _oring:
+
+``oring``
+-----------
+
+If the focused goal is a comparison between polynomial arithmetic expressions and their difference can be reduced to a constant, the tactic solves the goal. The expressions are normalised modulo the associativity, commutativity and unit of ``+`` and ``*``, the distributivity of ``*`` over ``+`` and the opposite, so that equalities valid in every commutative ring are proved; for ``≤``, ``<``, ``≥`` and ``>``, the difference of the two sides must normalise to a constant. It does not use hypotheses. It needs the definitions and theorems of `oring_norm.lp`, which works in any ordered ring (`ORing.lp`). The coefficients and constants are the terms `ofZ k` (the integer `k` times the unit of the ring), with `k` an integer literal, or directly the integer literals in the instance of ℤ (`ZasORing.lp`); `zero` and `one` are also recognised as constants. Examples (see `oring_test.lp`): ``(((2 * x + 3 * y) - y) - x - 2 * y < x * 1 + 1)``, ``((x - y) * (x + y) = x * x - y * y)``
+
 .. _refine:
 
 ``refine``

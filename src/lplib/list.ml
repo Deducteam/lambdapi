@@ -113,6 +113,23 @@ let _ =
   assert (cut [1;2;3] 3 = ([1;2;3], []));
   assert (cut [1;2;3] 4 = ([1;2;3], []))
 
+(** [split_nlast n l] returns [Some (p, s)] where [s] are the last [n]
+    elements of [l] and [p] the others, or [None] if [l] is too short. *)
+let split_nlast : int -> 'a list -> ('a list * 'a list) option = fun n l ->
+  let rec split m l =
+    if m = n then ([],l) else
+      match l with
+        [] -> ([],[])
+      | x::l -> let (l1,l2) = split (m-1) l in (x::l1,l2)
+  in
+  let m = L.length l in
+  if m < n then None else Some (split m l)
+
+let _ =
+  assert (split_nlast 3 [1;2;3] = Some ([],[1;2;3]));
+  assert (split_nlast 2 [1;2;3] = Some ([1],[2;3]));
+  assert (split_nlast 4 [1;2;3] = None)
+
 (** [add_array a1 a2 l] returns a list containing the elements of [l], and the
     (corresponding) elements of [a1] and [a2]. Note that [a1] and [a2] should
     have the same lenght otherwise [Invalid_argument] is raised. *)
