@@ -218,7 +218,9 @@ let path_of_file : (string -> string) -> string -> Path.t =
       match !mapping with
       | None       -> mapping := Some(mp, fp)
       | Some(_, p) ->
-          if String.(length p < length fp) then mapping := Some(mp, fp)
+          (* In case of equality, we take the last one, so that a package
+             mapping has priority over the library root. *)
+          if String.(length p <= length fp) then mapping := Some(mp, fp)
   in
   LibMap.iter f !lib_mappings;
   (* Fail if there is none. *)
@@ -245,13 +247,10 @@ let install_path : string -> string = fun n ->
   let mp = path_of_file (fun s -> s) n in
   List.fold_left Filename.concat (get_lib_root()) mp ^ Filename.extension n
 
-(** Restore library mappings and console state after running [f x]. *)
-let restore_after f x =
-  let lm = Stdlib.ref !lib_mappings in
+(** [restore_after f x] restores library mappings and console state after
+    running [f x], even if an exception is raised. *)
+let restore_after (f:'a -> 'b) (x:'a): 'b =
+  let lm = !lib_mappings in
   Console.State.push();
-  let restore() =
-    lib_mappings := Stdlib.(!lm);
-    Console.State.pop()
-  in
-  try let res = f x in restore(); res
-  with e -> restore(); raise e
+  let restore() = lib_mappings := lm; Console.State.pop() in
+  Fun.protect ~finally:restore (fun () -> f x)
