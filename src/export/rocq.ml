@@ -97,7 +97,7 @@ let is_valid s =
 
 (** Translation of terms. *)
 
-let add_params ctx ((ids,_,_) : p_params) =
+let add_params (ctx:StrSet.t) ((ids,_,_):p_params): StrSet.t =
   List.fold_left (Option.fold (fun ctx x -> StrSet.add x.elt ctx)) ctx ids
 
 (** [term ctx oc t] writes the translation of term t on oc.
@@ -183,10 +183,10 @@ and paren ctx oc t =
 
 (* The following functions now return the free variable context
    updated with the parameters it reads. *)
-and raw_params ctx oc ((ids,t,_) as x) =
+and raw_params (ctx:StrSet.t) oc ((ids,t,_) as x): StrSet.t =
   param_ids oc ids; typopt ctx oc t; add_params ctx x
 
-and params ctx oc ((ids,t,b) as x) =
+and params (ctx:StrSet.t) oc ((ids,t,b) as x): StrSet.t =
   match b, t with
   | true, _ -> char oc '{';
     let ctx = raw_params ctx oc x in char oc '}'; ctx
@@ -195,41 +195,29 @@ and params ctx oc ((ids,t,b) as x) =
   | false, None -> param_ids oc ids; add_params ctx x
 
 (* starts with a space if the list is not empty. returns updated context. *)
-and params_list ctx oc l =
+and params_list (ctx:StrSet.t) oc l : StrSet.t =
   List.fold_left (fun ctx x -> char oc ' '; params ctx oc x) ctx l
 
 (* starts with a space if the list is not empty *)
-and params_list_in_abs ctx oc l =
+and params_list_in_abs (ctx:StrSet.t) oc l : StrSet.t =
   match l with
   | [(_,_,false) as x] -> char oc ' '; raw_params ctx oc x
   | _ -> params_list ctx oc l
 
 (* starts with a space if <> None *)
-and typopt ctx oc t = Option.iter (prefix " : " (term ctx) oc) t
+and typopt ctx oc t : unit = Option.iter (prefix " : " (term ctx) oc) t
 
 (** Translation of commands. *)
 
-let check_name pos s =
-  if not (StrMap.mem s !rmap) && not (is_valid s) then
-    fatal pos "invalid Rocq identifier: %s" s
-
-let check_ident id = check_name id.pos id.elt
-
-let check_path p = List.iter (check_name p.pos) p.elt
-
-let pqid_of_pid {elt; pos} = {elt=([],elt); pos}
-
-let add_modifier oc name (md : p_modifier) =
-  let prefix = match md.elt with
-  | P_opaque -> Some "Opaque "
-  | P_typeclass -> Some "Existing Class "
-  | P_instance -> Some "Existing Instance "
-  | _ -> None
-  in
-  let with_prefix prefix =
-    string oc prefix; raw_qident oc name; string oc ".\n"
-  in
-  Option.iter with_prefix prefix
+let add_modifier oc qid (md: p_modifier) =
+  match md.elt with
+  | P_opaque ->
+    string oc "Opaque "; raw_qident oc qid; string oc ".\n"
+  | P_typeclass ->
+    string oc "Existing Class "; raw_qident oc qid; string oc ".\n"
+  | P_instance ->
+    string oc "Existing Instance "; raw_qident oc qid; string oc ".\n"
+  | _ -> ()
 
 let get_instance l prefix =
   let res = List.filter (fun {elt;_} -> elt <> P_instance) l in
@@ -245,7 +233,6 @@ let command oc {elt; pos} =
   | P_open(_,false,ps) ->
     string oc "Export "; list p_path " " oc ps; string oc ".\n"
   | P_require (b,ps) ->
-    List.iter check_path ps;
     string oc "Require ";
     begin match b with
     | None -> ()
@@ -254,51 +241,61 @@ let command oc {elt; pos} =
     end;
     list p_path " " oc ps; string oc ".\n"
   | P_require_as (p,i) ->
-    check_path p; check_ident i;
     Stt.alias := StrMap.add i.elt p.elt !Stt.alias;
     string oc "Module "; ident oc i; string oc " := "; p_path oc p;
     string oc ".\n"
   | P_symbol
     { p_sym_mod; p_sym_kw=_; p_sym_nam; p_sym_arg; p_sym_typ;
       p_sym_trm; p_sym_prf=_; p_sym_def } ->
-    if not (is_mapped p_sym_nam.elt) then
-      begin
-        check_ident p_sym_nam;
-        let p_sym_arg = add_class_param p_sym_arg in
-        let modifiers = match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
-          | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
-            (* If they have a type, opaque or private defined symbols are
-               translated as Lemma's so that their definition is loaded in
-               memory only when it is necessary. *)
-            let mods_left = List.filter (fun m -> not (is_lem m)) p_sym_mod in
-            let res,prefix,_ = get_instance mods_left "Lemma " in
-            string oc prefix; ident oc p_sym_nam;
-            let ctx = params_list StrSet.empty oc p_sym_arg in
-            string oc " : "; term ctx oc a; string oc ".\nProof. exact (";
-            term ctx oc t; string oc "). Qed.\n";
-            res
-          | true, Some t, _, _ ->
-            let res,prefix,_ = if Option.is_none p_sym_typ
-              then (p_sym_mod,"Definition ","")
-              else get_instance p_sym_mod "Definition " in
-            string oc prefix; ident oc p_sym_nam;
-            let ctx = params_list StrSet.empty oc p_sym_arg in
-            typopt ctx oc p_sym_typ; string oc " := "; term ctx oc t;
-            string oc ".\n"; res
-          | false, _, [], Some t ->
-            let res,prefix,suffix = get_instance p_sym_mod "Axiom " in
-            string oc prefix; ident oc p_sym_nam; string oc " : ";
-            term StrSet.empty oc t; string oc suffix;
-            res
-          | false, _, _, Some t ->
-            let res,prefix,suffix = get_instance p_sym_mod "Axiom " in
-            string oc prefix; ident oc p_sym_nam; string oc " : forall";
-            let ctx = params_list StrSet.empty oc p_sym_arg in
-            string oc ", "; term ctx oc t; string oc suffix;
-            res
-          | _ -> wrn WRocq pos "Command not translated."; []
-        in List.iter (add_modifier oc (pqid_of_pid p_sym_nam)) modifiers
-      end
+    if is_mapped p_sym_nam.elt then () else begin
+      let p_sym_arg = add_class_param p_sym_arg in
+      let modifiers =
+        match p_sym_def, p_sym_trm, p_sym_arg, p_sym_typ with
+        | true, None, _, _ ->
+          fatal pos "Cannot translate a definition with no explicit term."
+        | false, _, _, None ->
+          fatal pos "Cannot translate a declaration with no type and no \
+                     explicit definition."
+        | true, Some t, _, Some a when List.exists is_lem p_sym_mod ->
+          (* If they have a type, opaque or private defined symbols are
+             translated as Lemma's so that their definition is loaded in
+             memory only when it is necessary. *)
+          let mods_left = List.filter (fun m -> not (is_lem m)) p_sym_mod in
+          let res,prefix,_ = get_instance mods_left "Lemma " in
+          string oc prefix; ident oc p_sym_nam;
+          let ctx = params_list StrSet.empty oc p_sym_arg in
+          string oc " : "; term ctx oc a; string oc ".\nProof. exact (";
+          term ctx oc t; string oc "). Qed.\n";
+          res
+        | true, Some t, _, _ ->
+          let res,prefix,_ =
+            if Option.is_none p_sym_typ
+            then (p_sym_mod,"Definition ","")
+            else get_instance p_sym_mod "Definition "
+          in
+          string oc prefix; ident oc p_sym_nam;
+          let ctx = params_list StrSet.empty oc p_sym_arg in
+          typopt ctx oc p_sym_typ;
+          string oc " := "; term ctx oc t; string oc ".\n";
+          res
+        | false, _, _, Some t ->
+          let res,prefix,suffix = get_instance p_sym_mod "Axiom " in
+          string oc prefix; ident oc p_sym_nam; string oc " : ";
+          let ctx =
+            match p_sym_arg with
+            | [] -> StrSet.empty
+            | _ ->
+              string oc "forall";
+              let ctx = params_list StrSet.empty oc p_sym_arg in
+              string oc ", ";
+              ctx
+          in
+          term ctx oc t; string oc suffix;
+          res
+      in
+      let qid = {p_sym_nam with elt=([],p_sym_nam.elt)} in
+      List.iter (add_modifier oc qid) modifiers
+    end
   | P_cmd_opaque qid -> add_modifier oc qid {elt=P_opaque;pos}
   | P_cmd_typeclass qid -> add_modifier oc qid {elt=P_typeclass;pos}
   | P_cmd_instance qid -> add_modifier oc qid {elt=P_instance;pos}

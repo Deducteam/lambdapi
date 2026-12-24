@@ -1,7 +1,7 @@
 (** Handling of tactics. *)
 
 open Lplib open Extra
-open Common open Error open Pos
+open Common open Error open Pos open Name
 open Parsing open Syntax
 open Core open Term open Print
 open Proof
@@ -89,7 +89,7 @@ let tac_solve : popt -> Sig_state.t -> proof_state -> proof_state =
     | Typ gt -> MetaSet.add gt.goal_meta ms
   in
   p := {!p with metas = List.fold_left add_meta MetaSet.empty gs_typ
-              ; to_solve = List.rev_map get_constr gs_unif};
+              ; to_solve = List.rev_map constr gs_unif};
   if not (Elpi_handle.solve_with_tc [] ss pos p) then
     fatal pos "Unification goals are unsatisfiable.";
   (* compute the new list of goals by preserving the order of initial goals
@@ -271,7 +271,7 @@ let get_config (ss:Sig_state.t) (pos:Pos.popt) : config =
   t
 
 (** [p_term pos t] converts the term [t] into a p_term at position [pos]. *)
-let p_term (ss:Sig_state.t) (pos:popt): int StrMap.t -> term -> p_term =
+let p_term (ss:Sig_state.t) (pos:popt): idmap -> term -> p_term =
   let rec term idmap (t:term) :p_term = Pos.make pos (term_aux idmap t)
   and params idmap x a =
     [Some(Pos.make pos (base_name x))],Some(term idmap a),false
@@ -383,11 +383,11 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
      result into a p_tactic. *)
   and p_tactic (ps:proof_state) (g:goal) (env:Env.t) (pos:Pos.popt)
     : term -> proof_state * p_tactic =
-    let idmap = get_names g
+    let idmap = hyp_names g
     and ctx = Env.to_ctxt env in
-    let p_term = p_term ss pos idmap in
+    let p_term1 = p_term ss pos idmap in
     let mk = Pos.make pos in
-    let tac_eval t = mk(P_tac_eval(p_term t)) in
+    let tac_eval t = mk(P_tac_eval(p_term1 t)) in
     fun t ->
       let t = Eval.whnf ctx t in
       if Logger.log_enabled() then log "reduces to: %a" term t;
@@ -399,9 +399,9 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             let c = get_config ss pos in
             match Hashtbl.find c s.sym_name, ts with
             | T_admit, _ -> ps, mk P_tac_admit
-            | T_all_hyps, [t] -> ps, mk(P_tac_all_hyps(p_term t))
+            | T_all_hyps, [t] -> ps, mk(P_tac_all_hyps(p_term1 t))
             | T_all_hyps, _ -> assert false
-            | T_apply, [_;_;t] -> ps, mk(P_tac_apply(p_term t))
+            | T_apply, [_;_;t] -> ps, mk(P_tac_apply(p_term1 t))
             | T_apply, _ -> assert false
             | T_assume, [prefix;_;_;Abst(_, t)] ->
               begin
@@ -410,7 +410,8 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
                 let new_ps = handle ps (mk (P_tac_assume idopts)) in
                 match new_ps.proof_goals with
                 | Typ{goal_hyps=(_,(v,_,_))::_;_}::_ ->
-                  new_ps, mk(P_tac_eval(p_term(subst t (mk_Vari v))))
+                  let p_term1 = p_term ss pos (add_name n idmap) in
+                  new_ps, mk(P_tac_eval(p_term1(subst t (mk_Vari v))))
                 | _ -> assert false
               end
             | T_assume, _ -> assert false
@@ -418,13 +419,13 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             | T_assumption, _ -> assert false
             | T_change, [l;a] ->
               let eta = mk_Symb (Builtin.get ss pos [] "Type") in
-              ps, mk(P_tac_change (p_term(mk_Appl(mk_Appl(eta,l),a))))
+              ps, mk(P_tac_change (p_term1(mk_Appl(mk_Appl(eta,l),a))))
             | T_change, _ -> assert false
             | T_compose, [t1;t2] ->
               let ps = handle ps (tac_eval t1) in ps, tac_eval t2
             | T_compose, _ -> assert false
             | T_fail, _ -> ps, mk P_tac_fail
-            | T_first_hyp, [t] -> ps, mk(P_tac_first_hyp(p_term t))
+            | T_first_hyp, [t] -> ps, mk(P_tac_first_hyp(p_term1 t))
             | T_first_hyp, _ -> assert false
             | T_focus, [t] -> ps, mk(P_tac_focus(string_of_term pos t))
             | T_focus, _ -> assert false
@@ -433,8 +434,8 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             | T_generalize, _ -> assert false
             | T_have, [t1;_;_;t2] ->
                 let prf_sym = Builtin.get ss pos [] "P" in
-                let prf = p_term (mk_Symb prf_sym) in
-                let t2 = Pos.make pos (P_Appl(prf, p_term t2)) in
+                let prf = p_term1 (mk_Symb prf_sym) in
+                let t2 = Pos.make pos (P_Appl(prf, p_term1 t2)) in
                 ps, mk(P_tac_have(Pos.make pos (string_of_term pos t1), t2))
             | T_have, _ -> assert false
             | T_induction, _ -> ps, mk P_tac_induction
@@ -465,11 +466,12 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             | T_repeat, _ -> assert false
             | T_rewrite, [side;pat;_;_;t] ->
               ps, mk(P_tac_rewrite(is_right pos side,
-                                   p_rwpatt_of_string_term pos pat, p_term t))
+                                   p_rwpatt_of_string_term pos pat,
+                                   p_term1 t))
             | T_rewrite, _ -> assert false
             | T_set, [t1;_;_;t2] ->
               let n = string_of_term pos t1 in
-              ps, mk(P_tac_set(Pos.make pos n, p_term t2))
+              ps, mk(P_tac_set(Pos.make pos n, p_term1 t2))
             | T_set, _ -> assert false
             | T_simplify, _ -> ps, mk(P_tac_simpl SimpAll)
             | T_simplify_beta, _ -> ps, mk(P_tac_simpl SimpBetaOnly)
@@ -479,9 +481,9 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             | T_try, _ -> assert false
             | T_why3, _ -> ps, mk(P_tac_why3 None)
             | T_with_goal, [l;t] ->
-                ps, mk (P_tac_with_goal (p_term l,p_term t))
+                ps, mk (P_tac_with_goal (p_term1 l,p_term1 t))
             | T_with_goal, [t] ->
-                ps, mk (P_tac_with_goal (P.wild,p_term t))
+                ps, mk (P_tac_with_goal (P.wild,p_term1 t))
             | T_with_goal, _ -> assert false
           with Not_found ->
             fatal pos "Unhandled tactic expression: %a." term t
@@ -691,7 +693,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
         tac_refine pos ss ps gt gs p u
       end
   | P_tac_assumption ->
-    let idmap = get_names g in
+    let idmap = hyp_names g in
     let f (_,(v,_,_)) =
       let v = p_term ss pos idmap (mk_Vari v) in
       progress ps (Pos.make pos (P_tac_apply v))

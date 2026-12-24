@@ -47,8 +47,8 @@ let gen_safe_prefixes : inductive -> string * string * string =
     let add_name_from_sym idmap sym =
       let s = sym.sym_name in
       if s <> "" && is_apx s.[0] then
-        match root_and_index sym.sym_name with
-        | ("a"|"p"|"x"), _ -> add_name s idmap
+        match root_and_index s with
+        | ("a"|"p"|"x") as r, k -> StrMap.add r k idmap
         | _ -> idmap
       else idmap
     in

@@ -1,2 +1,18 @@
+# development files
+.gitignore
+.vscode/**
+Makefile
+TODO
+INSTALL.md
+RELEASE.md
+CONTRIBUTING.md
+package-lock.json
+tsconfig*.json
+src/**
+
+# generated files not needed at runtime
+extensionFolder/**
+*.vsix
+**/*.map
 **/*.ts
 **/tsconfig.json

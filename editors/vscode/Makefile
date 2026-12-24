@@ -10,22 +10,21 @@ clean:
 	rm -rf node_modules out
 
 VSCE = $(shell which vsce)
-JQ = $(shell which jq)
 ifneq ($(VSCE),)
+JQ = $(shell which jq)
 ifneq ($(JQ),)
 VERSION = $(shell cat package.json | jq '.version')
 endif
 
-.PHONY: install_local
-install_local: compile
+.PHONY: vsix
+vsix: compile
 ifeq ($(VERSION),)
-	@echo 'jq not found. Please install with sudo apt install jq or export version before calling install_local (PLEASE use same as in package.json): VERSION=X.Y.Z make install_local'
+	@echo 'jq not found. Please install it with \'sudo apt-get install jq\' or do \'VERSION=X.Y.Z make vsix\' (with the same version number as in package.json)'
 else
 	vsce package
-	code --install-extension lambdapi-$(VERSION).vsix
 endif
 
 else
-install_local:
-	@echo 'vsce not found. Please install with npm install -g @vscode/vsce or export in the PATH. Details can be found in INSTALL.md'
+vsix:
+	@echo 'vsce not found. Please install it with \'npm install -g @vscode/vsce\'.
 endif

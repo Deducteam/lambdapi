@@ -11,7 +11,7 @@
   "version": "0.2.4",
   "publisher": "Deducteam",
   "engines": {
-    "vscode": "^1.82.0"
+    "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages"
@@ -177,14 +177,11 @@
     "watch": "tsc -watch -p ./"
   },
   "devDependencies": {
-    "@types/mocha": "^2.2.42",
-    "@types/node": "^18.18.1",
-    "@types/vscode": "^1.75.0",
-    "typescript": "^5.2.2"
+    "@types/node": "^26.6.12",
+    "@types/vscode": "~1.91.0",
+    "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@vscode/vsce": "^4.1.0",
-    "fs-extra": "^9.0.1",
-    "vscode-languageclient": "^10.1.0"
+    "vscode-languageclient": "^12.0.0"
   }
 }
