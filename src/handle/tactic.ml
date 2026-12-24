@@ -1,6 +1,6 @@
 (** Handling of tactics. *)
 
-open Lplib open Extra
+open Lplib
 open Common open Error open Pos open Name
 open Parsing open Syntax
 open Core open Term open Print
@@ -271,7 +271,7 @@ let get_config (ss:Sig_state.t) (pos:Pos.popt) : config =
   t
 
 (** [p_term pos t] converts the term [t] into a p_term at position [pos]. *)
-let p_term (ss:Sig_state.t) (pos:popt): idmap -> term -> p_term =
+let p_term (pos:popt): idmap -> term -> p_term =
   let rec term idmap (t:term) :p_term = Pos.make pos (term_aux idmap t)
   and params idmap x a =
     [Some(Pos.make pos (base_name x))],Some(term idmap a),false
@@ -279,27 +279,22 @@ let p_term (ss:Sig_state.t) (pos:popt): idmap -> term -> p_term =
     match unfold t with
     | Type -> P_Type
     | Symb s ->
-      let mp =
-        match StrMap.find_opt s.sym_name ss.in_scope with
-        | Some s' when s' == s -> []
-        | _ ->
-          match Path.Map.find_opt s.sym_path ss.path_alias with
-          | Some a -> [a]
-          | _ -> s.sym_path
-      in
+      (* translate symbols to qualified identifiers to distinguish them from
+         introduced variables (e.g. by assume) with the same name when
+         scoped *)
       let expl = s.sym_impl <> [] in
-      let t = P_Iden(Pos.make pos (mp,s.sym_name),expl) in
+      let t = P_Iden(Pos.make pos (s.sym_path,s.sym_name),expl) in
       if !(s.sym_nota) = NoNotation then t else P_Wrap (Pos.make pos t)
     | Vari v -> P_Iden(Pos.make pos ([],base_name v),false)
     | Appl(u,v) -> P_Appl(term idmap u, term idmap v)
     | Prod(a,b) ->
-        let (x,b),idmap' = Print.safe_unbind idmap b in
+        let (x,b),idmap' = Print.safe_unbind_no_check idmap b in
         P_Prod([params idmap x a], term idmap' b)
     | Abst(a,b) ->
-        let (x,b),idmap' = Print.safe_unbind idmap b in
+        let (x,b),idmap' = Print.safe_unbind_no_check idmap b in
         P_Abst([params idmap x a], term idmap' b)
     | LLet(a,t,b) ->
-        let (x,b),idmap' = Print.safe_unbind idmap b in
+        let (x,b),idmap' = Print.safe_unbind_no_check idmap b in
         let id = Pos.make pos (base_name x) in
         P_LLet(id,[],Some(term idmap a),term idmap t,term idmap' b)
     | (Meta _ | Plac _) -> P_Wild
@@ -385,7 +380,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
     : term -> proof_state * p_tactic =
     let idmap = hyp_names g
     and ctx = Env.to_ctxt env in
-    let p_term1 = p_term ss pos idmap in
+    let p_term1 = p_term pos idmap in
     let mk = Pos.make pos in
     let tac_eval t = mk(P_tac_eval(p_term1 t)) in
     fun t ->
@@ -410,7 +405,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
                 let new_ps = handle ps (mk (P_tac_assume idopts)) in
                 match new_ps.proof_goals with
                 | Typ{goal_hyps=(_,(v,_,_))::_;_}::_ ->
-                  let p_term1 = p_term ss pos (add_name n idmap) in
+                  let p_term1 = p_term pos (add_name n idmap) in
                   new_ps, mk(P_tac_eval(p_term1(subst t (mk_Vari v))))
                 | _ -> assert false
               end
@@ -695,7 +690,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
   | P_tac_assumption ->
     let idmap = hyp_names g in
     let f (_,(v,_,_)) =
-      let v = p_term ss pos idmap (mk_Vari v) in
+      let v = p_term pos idmap (mk_Vari v) in
       progress ps (Pos.make pos (P_tac_apply v))
     in
     begin match List.find_map f gt.goal_hyps with

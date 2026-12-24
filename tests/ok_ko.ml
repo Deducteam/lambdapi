@@ -1,6 +1,12 @@
 (** Compile files in "OK" and "KO". *)
 
-let compile = Timed.pure_apply Handle.Compile.compile_file
+(* [compile f] compiles [f] and restores the state afterwards, even if an
+   exception is raised (contrary to [Timed.pure_apply]), so that a failing
+   test has no effect on the next ones. *)
+let compile (f:string): Core.Sign.t =
+  let t = Timed.Time.save () in
+  Fun.protect ~finally:(fun () -> Timed.Time.restore t)
+    (fun () -> Handle.Compile.compile_file f)
 
 let test_ok f () =
   (* Simply assert that there is no exception raised. *)
