@@ -218,7 +218,9 @@ let path_of_file : (string -> string) -> string -> Path.t =
       match !mapping with
       | None       -> mapping := Some(mp, fp)
       | Some(_, p) ->
-          if String.(length p < length fp) then mapping := Some(mp, fp)
+          (* In case of equality, we take the last one, so that a package
+             mapping has priority over the library root. *)
+          if String.(length p <= length fp) then mapping := Some(mp, fp)
   in
   LibMap.iter f !lib_mappings;
   (* Fail if there is none. *)
