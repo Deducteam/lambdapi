@@ -105,14 +105,19 @@ let embed_goal : Common.Pos.popt -> Term.meta Conversion.embedding =
   let open Term in let open RawData in
   let ty = Timed.(!(m.meta_type)) in
   let rec aux ~depth st (c,i,args) ty =
-    match unfold ty with
-    | Prod (dom,b) ->
+    let nabla dom def b =
       let st, dom, gls = embed_term ~ctx:c pos ~depth st dom in
-      let x,b,c = Ctxt.unbind ~keep:true c depth None b in
+      let x,b,c = Ctxt.unbind ~keep:true c depth def b in
       let st, g, gls1 =
         aux ~depth:(depth+1) st
           (c,i,x::args) b in
       st, mkApp nablac dom [mkLam g], gls @ gls1
+    in
+    match unfold ty with
+    | Prod (dom,b) -> nabla dom None b
+    | LLet (dom,def,b) ->
+      (* The definition is not visible in Elpi. *)
+      nabla dom (Some def) b
     | _ ->
        let st, ty, gls = embed_term ~ctx:c pos ~depth st ty in
        let args = List.rev args |> List.map Term.mk_Vari in
@@ -379,7 +384,7 @@ let solve_with_tc : Term.ctxt -> Sig_state.t ->
         | _ -> false
       in
       let rec concl_is_tc t = match unfold t with
-        | Prod(_,rest) -> let (_,t) = unbind rest in concl_is_tc t
+        | Prod(_,rest) | LLet(_,_,rest) -> let (_,t) = unbind rest in concl_is_tc t
         | _ ->  is_applied_tc t
       in
       let is_tc_goal m = concl_is_tc !(m.meta_type) in
@@ -406,13 +411,17 @@ let solve_with_tc : Term.ctxt -> Sig_state.t ->
               in
               let res = msubst b vs in
               let c = ref ctx in
-              let ty = Array.fold_left (function
-              | Prod(vty,b) -> fun v ->
+              let ty = Array.fold_left (fun ty v ->
+                let vty, def, b =
+                  match unfold ty with
+                  | Prod(vty,b) -> vty, None, b
+                  | LLet(vty,def,b) -> vty, Some def, b
+                  | _ -> assert false
+                in
                 c := begin match v with
-                  | Vari v -> (v,vty,None)::!c
+                  | Vari v -> (v,vty,def)::!c
                   | _ -> assert false end;
-                subst b v
-              | _ -> assert false) !(m.meta_type) vs
+                subst b v) !(m.meta_type) vs
               in
               if Unif.instantiate p !c m vs res
               then continue := true
