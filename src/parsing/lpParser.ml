@@ -154,10 +154,6 @@ let match_token tok patt =
 let match_guard patts lb =
  List.exists (match_token (current_token lb)) patts
 
-(* <<<<<<< HEAD
-let expected lb (msg:string) (tokens:token list) : 'a =
-  syntax_error (current_pos lb) (err_msg lb msg tokens)
-======= *)
 (* Structured version of the token lists rendered by [expected]: the
    tokens acceptable at the position of the last syntax error it
    raised. [SyntaxError] only carries the message; completion needs
@@ -197,7 +193,6 @@ let err_msg lb (msg:string) (tokens:token list): string =
     match List.map soft shown @ (if term then ["a term"] else []) with
     | [] -> assert false
     | p::ps ->
-      syntax_error (current_pos lb)
         (List.fold_left (fun s p -> s^", "^p) ("Expected: "^p) ps ^ ".")
 
 let loc_err_msg lb (msg:string) (tokens:token list) : strloc =
