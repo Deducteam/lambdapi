@@ -384,7 +384,8 @@ let solve_with_tc : Term.ctxt -> Sig_state.t ->
         | _ -> false
       in
       let rec concl_is_tc t = match unfold t with
-        | Prod(_,rest) | LLet(_,_,rest) -> let (_,t) = unbind rest in concl_is_tc t
+        | Prod(_,rest) | LLet(_,_,rest) ->
+            let (_,t) = unbind rest in concl_is_tc t
         | _ ->  is_applied_tc t
       in
       let is_tc_goal m = concl_is_tc !(m.meta_type) in
