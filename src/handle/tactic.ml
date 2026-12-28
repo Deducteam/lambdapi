@@ -707,7 +707,7 @@ let handle (ss:Sig_state.t) (sym_pos:popt) (priv:bool)
             let ids = Ctxt.names c in let term = term_in ids in
             fatal pos "%a is not typable." term t
         | Some (t,b) ->
-            if Unif.solve_noexn p then begin
+            if Elpi_handle.solve_with_tc [] ss pos p then begin
               let x = new_var id.elt in
               let e' = Env.add id.elt x b (Some t) env in
               let n = List.length e' in

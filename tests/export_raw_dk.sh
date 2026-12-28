@@ -67,7 +67,7 @@ exclude 547
 # aborted proof
 exclude simp_beta
 # type classes
-exclude elpi_isa_test elpitest
+exclude elpi_isa_test elpitest set_bug
 
 cd $dir
 cat > Makefile <<'__END__'
