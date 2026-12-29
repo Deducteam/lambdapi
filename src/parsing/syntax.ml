@@ -296,6 +296,7 @@ type p_tactic_aux =
   | P_tac_have of p_ident * p_term
   | P_tac_induction
   | P_tac_orelse of p_tactic * p_tactic
+  | P_tac_oring
   | P_tac_query of p_query
   | P_tac_refine of p_term
   | P_tac_refl
@@ -352,6 +353,7 @@ let tactic_keyword : p_tactic -> string option = fun {elt;_} ->
   | P_tac_have _ -> Some "have"
   | P_tac_induction -> Some "induction"
   | P_tac_orelse _ -> Some "orelse"
+  | P_tac_oring -> Some "oring"
   | P_tac_query q -> Some (query_keyword q)
   | P_tac_refine _ -> Some "refine"
   | P_tac_refl -> Some "reflexivity"
@@ -584,6 +586,7 @@ let eq_p_tactic : p_tactic eq = fun {elt=t1;_} {elt=t2;_} ->
   | P_tac_admit, P_tac_admit
   | P_tac_assumption, P_tac_assumption
   | P_tac_induction, P_tac_induction
+  | P_tac_oring, P_tac_oring
   | P_tac_solve, P_tac_solve
   | P_tac_fail, P_tac_fail
   | P_tac_refl, P_tac_refl
@@ -793,7 +796,8 @@ let fold_idents : ('a -> p_qident -> 'a) -> 'a -> p_command list -> 'a =
     | P_tac_fail
     | P_tac_focus _
     | P_tac_generalize _
-    | P_tac_induction -> (vs, a)
+    | P_tac_induction
+    | P_tac_oring -> (vs, a)
     | P_tac_try t
     | P_tac_repeat t -> fold_tactic (vs,a) t
     | P_tac_orelse(t1,t2)

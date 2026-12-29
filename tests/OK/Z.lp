@@ -1209,6 +1209,20 @@ begin
   refine H3
 end;
 
+opaque symbol sub_≤ s t : π (t - s ≥ 0 ⇒ s ≤ t) ≔
+begin
+  assume s t h;
+  refine ∧ₑ₁ (≥_≤ t s) _;
+  refine sub_≥ t s h;
+end;
+
+opaque symbol sub_< s t : π (t - s > 0 ⇒ s < t) ≔
+begin
+  assume s t h;
+  refine ∧ₑ₂ (<_> s t) _;
+  refine sub_> t s h;
+end;
+
 // Compatibility of comparison with the multiplication
 
 opaque symbol <_compat_mul x y r : π (x < y ⇔ x * Zpos r < y * Zpos r) ≔
@@ -1288,4 +1302,15 @@ begin
      { assume b h1 h2; refine ⊤ᵢ }
      { assume b h1 h2; refine ⊥ₑ h2 } }
   { assume a y h1 h2; refine ⊥ₑ h1 }
+end;
+
+opaque symbol *_swap a b c d : π ((a * b) * (c * d) = (a * c) * (b * d)) ≔
+begin
+  assume a b c d;
+  rewrite *_assoc a b (c * d);
+  rewrite left *_assoc b c d;
+  rewrite *_com b c;
+  rewrite *_assoc c b d;
+  rewrite left *_assoc a c (b * d);
+  reflexivity
 end;

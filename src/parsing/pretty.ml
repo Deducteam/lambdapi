@@ -52,6 +52,7 @@ let _ = let open LpLexer in
     ; "on", SWITCH(true)
     ; "opaque", OPAQUE
     ; "open", OPEN
+    ; "oring", ORING
     ; "postfix", POSTFIX
     ; "prefix", PREFIX
     ; "print", PRINT
@@ -337,6 +338,7 @@ let rec tactic : p_tactic pp = fun ppf { elt;  _ } ->
   | P_tac_have (id, t) -> out ppf "have %a: %a" ident id term t
   | P_tac_induction -> out ppf "induction"
   | P_tac_orelse(t1,t2) -> out ppf "orelse %a %a" tactic t1 tactic t2
+  | P_tac_oring -> out ppf "oring"
   | P_tac_query q -> query ppf q
   | P_tac_refine t -> out ppf "refine %a" term t
   | P_tac_refl -> out ppf "reflexivity"

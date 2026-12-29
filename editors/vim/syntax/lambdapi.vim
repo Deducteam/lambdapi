@@ -70,6 +70,7 @@ syntax keyword KeywordOK contained on
 syntax keyword KeywordOK contained opaque
 syntax keyword KeywordOK contained open
 syntax keyword KeywordOK contained orelse
+syntax keyword KeywordOK contained oring
 syntax keyword KeywordOK contained prefix
 syntax keyword KeywordOK contained print
 syntax keyword KeywordOK contained private
@@ -146,6 +147,7 @@ syntax keyword KeywordKO contained on
 syntax keyword KeywordKO contained opaque
 syntax keyword KeywordKO contained open
 syntax keyword KeywordKO contained orelse
+syntax keyword KeywordKO contained oring
 syntax keyword KeywordKO contained prefix
 syntax keyword KeywordKO contained print
 syntax keyword KeywordKO contained private

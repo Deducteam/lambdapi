@@ -20,6 +20,7 @@
     "have"
     "induction"
     "orelse"
+    "oring"
     "refine"
     "reflexivity"
     "remove"
