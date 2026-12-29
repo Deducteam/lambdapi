@@ -9,12 +9,17 @@ on:
       - 'editors/emacs/*.sh'
       - 'editors/emacs/Makefile'
   push:
+    branches: [master]
     paths:
       - '.github/workflows/emacs.yml'
       - 'editors/emacs/*.el'
       - 'editors/emacs/*.sh'
       - 'editors/emacs/Makefile'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   test_compile:

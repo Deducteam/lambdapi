@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - '.github/workflows/ocaml.yml'
+      - 'lambdapi.opam'
       - 'dune-project'
       - '**/dune'
       - '**.ml'
@@ -12,8 +13,10 @@ on:
       - '**.mll'
       - '**.mly'
   push:
+    branches: [master]
     paths:
       - '.github/workflows/ocaml.yml'
+      - 'lambdapi.opam'
       - 'dune-project'
       - '**/dune'
       - '**.ml'
@@ -21,6 +24,10 @@ on:
       - '**.mll'
       - '**.mly'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   test_compile:
@@ -44,16 +51,40 @@ jobs:
     steps:
       - name: checkout
         uses: actions/checkout@v7
+      # setup-ocaml caches the compiler only. We cache the dependencies too.
+      # The week number is in the key to get new versions every week.
+      - name: compute cache key
+        id: key
+        run: echo "week=$ImageOS-$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: restore opam switch
+        id: opam
+        uses: actions/cache/restore@v6
+        with:
+          path: _opam
+          key: opam-ocaml-${{ matrix.ocaml-version }}-${{ steps.key.outputs.week }}-${{ hashFiles('lambdapi.opam', '.github/workflows/ocaml.yml') }}
       - name: setup-ocaml
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-version }}
+          cache: ${{ steps.opam.outputs.cache-hit != 'true' }}
       - name: install dependencies
+        if: steps.opam.outputs.cache-hit != 'true'
         run: |
-          #opam update
-          #opam upgrade
           opam pin add -n -k path lambdapi .
-          opam install --deps-only -d -t lambdapi
+          opam install --deps-only -t lambdapi
+      - name: save opam switch
+        if: steps.opam.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: _opam
+          key: ${{ steps.opam.outputs.cache-primary-key }}
+      # system packages are not in _opam
+      - name: install system dependencies
+        if: steps.opam.outputs.cache-hit == 'true'
+        run: |
+          sudo apt-get update
+          opam list --installed --external --short \
+            | xargs -r sudo apt-get install -y
       - name: build
         run: |
           eval $(opam env)

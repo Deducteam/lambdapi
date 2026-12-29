@@ -8,6 +8,7 @@ on:
       - 'editors/vscode/src/*.ts'
       - 'editors/vscode/**.json'
   push:
+    branches: [master]
     paths:
       - '.github/workflows/vscode.yml'
       - 'Makefile'
@@ -15,6 +16,11 @@ on:
       - 'editors/vscode/src/*.ts'
       - 'editors/vscode/**.json'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   vscode:
     strategy:
