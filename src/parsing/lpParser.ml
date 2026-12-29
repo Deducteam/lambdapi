@@ -1162,7 +1162,8 @@ and proof (lb:'token lexbuf): p_proof * p_proof_end =
   | _ ->
       unfinished_proof [[]] lb
         (string_of_tokens "subproof, tactic, query"
-        (proof_end_tks @ tactic_tks())) []
+        (proof_end_tks @ tactic_tks()))
+        (proof_end_tks @ tactic_tks())
 
 and subproof_tks = [L_CU_BRACKET]
 and subproof (lb:'token lexbuf): p_proofstep list =

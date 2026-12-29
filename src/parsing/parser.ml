@@ -182,6 +182,9 @@ sig
       match LpParser.command zlb with
       | _ -> loop ()
       | exception End_of_file -> LpParser.command_tks()
+      | exception LpParser.UnfinishedProof _ ->
+          if OneLookaheadCellLexbuf.current_token zlb = LpLexer.EOF
+          then !LpParser.last_expected else []
       | exception LpLexer.SyntaxError _ ->
           (* Only a failure on the end of input describes the cursor
              position; an earlier one is a plain syntax error. *)

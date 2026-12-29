@@ -1730,7 +1730,10 @@ let token_names (tk : Parsing.LpLexer.token) : string list =
   | Parsing.LpLexer.ASSERT _ -> ["assert"; "assertnot"]
   | Parsing.LpLexer.SIDE _ -> ["left"; "right"]
   | Parsing.LpLexer.SWITCH _ -> ["on"; "off"]
-  | _ -> [Parsing.LpParser.string_of_token tk]
+  | _ ->
+    let name = Parsing.LpParser.string_of_token tk in
+    if String.is_string_literal name then [String.remove_quotes name]
+    else []
 
 (* The keyword tables, with the rank their items keep relative to
    each other when offered from a follow set: queries and proof
@@ -2082,3 +2085,23 @@ let main std log_file =
     close_out debug_oc
 
 let default_log_file : string = "/tmp/lambdapi_lsp_log.txt"
+
+let%test _ =
+  let has_label name items =
+    List.exists
+      (function
+        | `Assoc fields ->
+          List.assoc_opt "label" fields = Some (`String name)
+        | _ -> false)
+      items
+  in
+  has_label "symbol" (follow_keyword_items [Parsing.LpLexer.SYMBOL])
+  && has_label "reflexivity"
+       (follow_keyword_items [Parsing.LpLexer.REFLEXIVITY])
+
+let%test _ =
+  let tokens =
+    Pure.expected_tokens "symbol test : TYPE \xe2\x89\x94 begin\n"
+  in
+  List.mem Parsing.LpLexer.REFLEXIVITY tokens
+  && List.mem Parsing.LpLexer.END tokens
