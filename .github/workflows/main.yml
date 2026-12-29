@@ -16,6 +16,7 @@ on:
       - 'tests/lambdapi.pkg'
       - 'tests/*.sh'
   push:
+    branches: [master]
     paths:
       - '.github/workflows/main.yml'
       - 'lambdapi.opam'
@@ -32,6 +33,10 @@ on:
       - 'tests/*.sh'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   test_full:
     strategy:
@@ -45,21 +50,47 @@ jobs:
     steps:
       - name: checking out lambdapi repo
         uses: actions/checkout@v7
-      # - name: recovering cached opam files
-      #   uses: actions/cache@v4
-      #   with:
-      #     path: ~/.opam
-      #     key: ${{ runner.os }}-ocaml-${{ matrix.ocaml-version }}
       - name: make sanity_check
         run: make sanity_check
+      # setup-ocaml caches the compiler only. We cache the dependencies too.
+      # The week number is in the key to get new versions every week.
+      - name: compute cache key
+        id: key
+        run: echo "week=$ImageOS-$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: restore opam switch
+        id: opam
+        uses: actions/cache/restore@v6
+        with:
+          path: _opam
+          key: opam-main-${{ matrix.ocaml-version }}-${{ steps.key.outputs.week }}-${{ hashFiles('lambdapi.opam', '.github/workflows/main.yml') }}
       - name: setting up opam
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-version }}
-      - name: install lambdapi dependencies
+          cache: ${{ steps.opam.outputs.cache-hit != 'true' }}
+      - name: install dependencies
+        if: steps.opam.outputs.cache-hit != 'true'
         run: |
           opam pin add -n -k path lambdapi .
-          opam install --deps-only -d -t lambdapi
+          opam pin add -n dedukti ${{ matrix.dedukti-version }}
+          opam pin add -n why3 ${{ matrix.why3-version }}
+          opam pin add -n alt-ergo ${{ matrix.alt-ergo-version }}
+          opam install --deps-only -t lambdapi
+          opam install dedukti why3 alt-ergo
+      # to do before the tests because test_libs installs files in _opam
+      - name: save opam switch
+        if: steps.opam.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: _opam
+          key: ${{ steps.opam.outputs.cache-primary-key }}
+      # system packages are not in _opam
+      - name: install system dependencies
+        if: steps.opam.outputs.cache-hit == 'true'
+        run: |
+          sudo apt-get update
+          opam list --installed --external --short \
+            | xargs -r sudo apt-get install -y
       - name: build
         run: |
           eval $(opam env)
@@ -75,7 +106,6 @@ jobs:
       - name: make test_export_dk
         run: |
           eval $(opam env)
-          opam pin dedukti ${{ matrix.dedukti-version }}
           make test_export_dk
       - name: make test_export_lp
         run: |
@@ -84,7 +114,6 @@ jobs:
       - name: make test_export_raw_dk
         run: |
           eval $(opam env)
-          opam pin dedukti ${{ matrix.dedukti-version }}
           make test_export_raw_dk
       - name: make test_libs
         run: |
@@ -93,7 +122,5 @@ jobs:
       - name: make test_why3
         run: |
           eval $(opam env)
-          opam pin why3 ${{ matrix.why3-version }}
-          opam pin alt-ergo ${{ matrix.alt-ergo-version }}
           why3 config detect
-          make test_libs
+          make test_why3
