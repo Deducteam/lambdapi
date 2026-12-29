@@ -58,6 +58,14 @@ type proof_state
     val parse_text :
     fname:string -> string -> Command.t list * (Pos.pos * string) option
 
+(** [expected_tokens prefix] parses [prefix] (lp syntax) up to its end and
+    returns the tokens the parser accepts there: the command starters when
+    [prefix] ends between commands, the follow set of the truncated last
+    command when it ends inside one, and [] when [prefix] has a syntax error
+    before its end. For completion, with [prefix] the document text truncated
+    at the cursor. *)
+val expected_tokens : string -> Parsing.LpLexer.token list
+
 (** [current_goals s] returns the list of open goals for proof state [s]. *)
 val current_goals : proof_state -> Goal.info list
 
@@ -100,6 +108,10 @@ val end_proof : proof_state -> command_result
 (** [get_symbols st] returns all the symbols defined in the signature at state
     [st]. This can be used for displaying the type of symbols. *)
 val get_symbols : state -> Term.sym Extra.StrMap.t
+
+(** [get_aliases st] returns the [require ... as] aliases of state [st],
+    mapping each alias to the module path it stands for. *)
+val get_aliases : state -> Path.t Extra.StrMap.t
 
 (** [find_sym st qid] returns the symbol denoted by [qid] in state [st].
     Handles short names in scope, aliased module paths, and fully-qualified

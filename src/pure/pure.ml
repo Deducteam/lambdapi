@@ -118,6 +118,9 @@ let parse_text :
   | Fatal(Some(None)     , _  , _) -> assert false
   | Fatal(None           , _  , _) -> assert false
 
+let expected_tokens : string -> LpLexer.token list =
+  Parser.Lp.expected_tokens
+
 let parse_file :
       fname:string -> Command.t list * (Pos.pos * string) option =
   fun ~fname ->
@@ -213,6 +216,9 @@ let end_proof : proof_state -> command_result =
 let get_symbols : state -> Term.sym Extra.StrMap.t =
   fun (_, ss) -> ss.in_scope
 
+let get_aliases : state -> Common.Path.t Extra.StrMap.t =
+  fun (_, ss) -> ss.alias_path
+
 let find_sym : state -> Term.qident -> Term.sym option =
   fun (_, ss) qid ->
   try Some (Sig_state.find_sym ~prt:true ~prv:true ss (Pos.none qid))
@@ -225,6 +231,9 @@ let find_sym : state -> Term.qident -> Term.sym option =
 let restore_time : state -> unit =
   fun (t, _) -> Time.restore t
 
+(** [set_print_state st] installs [st] as the printer's signature state
+    so that subsequent [Print.sym_type] / [Print.term] calls produce
+    correctly qualified output. *)
 let set_print_state : state -> unit = fun (time, ss) ->
   Time.restore time;
   Print.sig_state := ss
