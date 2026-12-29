@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - New option `--parametrized` to add an extra argument to all non-mapped symbols for STT export and `--class-var` to name the argument
 - Go-to-definition of require/open modules. Jump to the start of that module's file.
 - Go-to-definition of in-scope symbols in code past a parse error.
+- LSP server: context-aware completion, with `.` as a trigger character: module paths after `require`/`open`, qualified identifiers (symbols of the required module, resolving `require as` aliases), notation/associativity/flag arguments, and hypothesis-first ranking in the argument of `apply`, `rewrite`, etc. Keyword completions are driven by the parser's follow sets: at any cursor position, exactly the keywords the grammar accepts there are offered (`open`/`private`/`as` after `require`, `rule` after `simplify`, `begin` after a statement's type, etc.), and symbols are only offered where a term or identifier reference can appear. New parser entry point `Parser.Lp.expected_tokens` returning the acceptable tokens at the end of a source prefix; parser error messages list more of the acceptable alternatives and render term starters as "a term".
 - Command `undefined` to print the symbols of a file that have no definition or no rule, except inductive types and their constructors.
 - Documentation of the [Zed](https://zed.dev) extension for Lambdapi (`doc/zed.rst`).
 - Support for typeclasses using [Elpi](https://github.com/LPCIC/elpi/)
